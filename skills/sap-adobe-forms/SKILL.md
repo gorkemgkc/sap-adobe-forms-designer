@@ -1,0 +1,97 @@
+---
+name: sap-adobe-forms
+description: >-
+  Design, inspect, convert, edit, and validate SAP Adobe LiveCycle Designer
+  (.xdp / XFA 3.3) print forms from screenshots, PDFs, mockups, existing .xdp
+  templates, or RAP Service Definitions (SRVD) for SAP S/4HANA Public Cloud and
+  Forms Service by Adobe (ADS). Use this skill whenever the user provides a form
+  output screenshot/PDF (invoice, dispatch order, delivery note, quotation, label)
+  or asks to create, modify, preview, or bind an Adobe Forms (.xdp / .xsd) layout.
+---
+
+# SAP Adobe Forms & LiveCycle Designer (`.xdp`) Skill (v2)
+
+Convert target document designs (screenshots, PDFs, sketches, or existing `.xdp` templates) into geometry-validated **Adobe LiveCycle Designer (`.xdp` / XFA 3.3)** templates, optional **`.xsd` Data View schemas**, and **SAP S/4HANA Public Cloud (Clean Core)** rendering code.
+
+Answer in the user's language.
+
+---
+
+## Core Invariants
+
+1. **Zero Linter Errors**: Every delivered `.xdp` MUST pass [validate_xdp.py](./scripts/validate_xdp.py) with `0` errors and `0` unintended warnings.
+2. **Empty Field Defaults**: NEVER leave sample text inside `<field><value><text>...</text></value></field>` (`NON_EMPTY_DEFAULT_VALUE`). Missing or `INITIAL` SAP runtime fields would otherwise print stale sample values. Keep `<value>` empty (`<value><text/></value>`, `<value><date/></value>`, `<value><time/></value>`, `<value><decimal/></value>`).
+3. **Proper XFA UI Types & Patterns**:
+   - Date fields (`DATS` / ISO XML): `<ui><dateTimeEdit/></ui>`, `<value><date/></value>`, `<format><picture>date{DD.MM.YYYY}</picture></format>`, and `<bind ...><picture>date{YYYY-MM-DD}</picture></bind>`.
+   - Time fields (`TIMS`): `<ui><dateTimeEdit/></ui>`, `<value><time/></value>`, `<format><picture>time{HH:MM:SS}</picture></format>`, and `<bind ...><picture>time{HH:MM:SS}</picture></bind>`.
+   - Amounts / Quantities: `<ui><numericEdit/></ui>`, `<value><decimal/></value>`, `<format><picture>num{z,zzz,zz9.99}</picture></format>` (or `num{z,zzz,zz9.###}`).
+   - Page Numbers / Integers: `<ui><numericEdit/></ui>`, `<value><integer/></value>`, `<format><picture>num{zzz9}</picture></format>`.
+4. **Master vs. Multi-Page Body Separation**:
+   - Repeating page headers (logo, report date/time/page counter, title, repeating document metadata) and footers belong in `<pageArea>` outside `<contentArea>`.
+   - Multi-page dynamic content belongs in `<subform layout="tb">` inside `<contentArea>`, with `<overflow leader="HeaderRow"/>` on tables and `<keep intact="contentArea"/>` on item rows and summary blocks.
+5. **Single Repeatable `ItemRow`**: Never hardcode multiple static duplicate rows in `layout="table"`; define one repeatable `<subform name="ItemRow" layout="row">` (`max="-1"`) so developers bind `[*]` once in LiveCycle Designer.
+6. **ADS-Safe Fonts**: Restrict fonts to `Arial`, `Myriad Pro`, or `Courier New` so Turkish glyphs (`ğüşıöçĞÜŞİÖÇ`) never render as `#` on SAP ADS.
+7. **ABAP Cloud Clean Core**: Backend code MUST target **ABAP for Cloud Development** using C1-released `cl_fp_fdp_services` (`get_xsd_v2`, `read_to_xml_v2`) and `cl_fp_ads_util=>render_pdf` without Hungarian notation.
+
+---
+
+## Reference Manuals (Load on Demand)
+
+- **XFA 3.3 envelope, Master Page math, tables, borders, and patterns**: [xfa-xdp-engineering.md](./references/xfa-xdp-engineering.md)
+- **FormCalc / JavaScript scripts (Page X/Y, conditional row hiding, Nakli Yekün, QR/ETTN)**: [xfa-scripts-and-blocks.md](./references/xfa-scripts-and-blocks.md)
+- **SAP S/4HANA Public Cloud RAP FDP (`.xsd`) & `CL_FP_ADS_UTIL` rendering**: [sap-cloud-ads-rap.md](./references/sap-cloud-ads-rap.md)
+
+---
+
+## Workflow
+
+### Step 1: Intake & Coordinate Measurement
+
+- **Modifying an existing `.xdp` / `.xsd`?** Run [inspect_xdp.py](./scripts/inspect_xdp.py) first instead of reading thousands of raw XML lines:
+  ```powershell
+  python "<skill_dir>/scripts/inspect_xdp.py" "<input.xdp>" [--xsd "<schema.xsd>"] --output "<scratch>/xdp_summary.json"
+  ```
+- **Designing from a PNG/JPG screenshot?** Generate a calibrated `10mm` / `2mm` millimeter ruler overlay with [measure_image_grid.py](./scripts/measure_image_grid.py) (or extract vector coordinates if given a vector PDF):
+  ```powershell
+  python "<skill_dir>/scripts/measure_image_grid.py" "<screenshot.jpg>" --preset a4-portrait --output "<scratch>/grid.html"
+  ```
+- **Choose Binding Mode**:
+  - **`unbound` (Default unless `.xsd` / `SRVD` binding is requested):** `<bind match="none"/>` on all subforms and fields, descriptive `<field name="..."/>` identifiers, single `ItemRow` (`min="1" max="-1"`), ready for manual binding in LiveCycle Designer.
+  - **`bound`:** `<bind match="dataRef" ref="..."/>` matched against an `.xsd` schema or RAP `SRVD` (`cl_fp_fdp_services=>get_instance( ... )->get_xsd_v2( )`), with sample rows placed strictly inside `<xfa:datasets>`.
+
+### Step 2: Scaffold & Author the `.xdp`
+
+1. Generate the starter `.xdp` via [scaffold_xdp.py](./scripts/scaffold_xdp.py):
+   ```powershell
+   python "<skill_dir>/scripts/scaffold_xdp.py" `
+     --output "<target_dir>/<form_name>.xdp" `
+     --form-name "<FORM_NAME>" `
+     --title "<DOCUMENT_TITLE>" `
+     --mode unbound `
+     --preset a4-portrait `
+     --margin-mm 12 --header-mm 30 --footer-mm 14 --locale tr_TR
+   ```
+2. Edit `<template>` following [xfa-xdp-engineering.md](./references/xfa-xdp-engineering.md) and [xfa-scripts-and-blocks.md](./references/xfa-scripts-and-blocks.md) to match every box, column width (`sum(columnWidths) == contentArea.w`), border style (`solid` / `dotted`), font size, and alignment.
+
+### Step 3: Validate Geometry, Defaults & Patterns
+
+Run [validate_xdp.py](./scripts/validate_xdp.py) after every edit:
+
+```powershell
+python "<skill_dir>/scripts/validate_xdp.py" "<target_dir>/<form_name>.xdp"
+```
+
+Resolve all `ERROR` and `WARNING` findings before proceeding.
+
+### Step 4: Visual Preview & Side-by-Side Check
+
+1. Render a 1:1 millimeter HTML preview via [render_xdp_preview.py](./scripts/render_xdp_preview.py) (pass `--show-field-names` in `unbound` mode to visualize field placement):
+   ```powershell
+   python "<skill_dir>/scripts/render_xdp_preview.py" "<target_dir>/<form_name>.xdp" `
+     --output "<scratch>/<form_name>_preview.html" --show-guides --show-field-names
+   ```
+2. When connected to SAP S/4HANA Cloud with ADS, optionally run the `$TMP` `cl_fp_ads_util=>render_pdf` verification in [sap-cloud-ads-rap.md](./references/sap-cloud-ads-rap.md).
+
+### Step 5: Delivery
+
+Deliver the validated `<form_name>.xdp` (and `.xsd` if `bound` mode was requested) along with a brief summary of the Master Page / Table structure and key `<field>` names for LiveCycle Designer binding.

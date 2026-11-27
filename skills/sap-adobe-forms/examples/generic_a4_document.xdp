@@ -1,0 +1,394 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xfa generator="AdobeLiveCycleDesigner_V11.0" APIVersion="3.6.13295.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/" timeStamp="2026-11-27T17:00:46Z" uuid="0cbf02e3-38c0-4bd1-b034-80a3a9a81f3b">
+  <config xmlns="http://www.xfa.org/schema/xci/3.0/">
+    <agent name="designer">
+      <destination>pdf</destination>
+      <pdf><fontInfo/></pdf>
+    </agent>
+    <present>
+      <pdf>
+        <version>1.7</version>
+        <adobeExtensionLevel>8</adobeExtensionLevel>
+        <renderPolicy>client</renderPolicy>
+        <Creator>SAP Forms Service by Adobe</Creator>
+        <fontInfo><embed>1</embed></fontInfo>
+        <tagged>1</tagged>
+      </pdf>
+      <xdp><packets>*</packets></xdp>
+      <destination>pdf</destination>
+    </present>
+  </config>
+
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3/">
+    <subform name="ZFORM_GENERIC_DOC" layout="tb" locale="tr_TR" restoreState="auto">
+      <bind match="none"/>
+      <pageSet>
+        <pageArea name="MasterPage1" id="MasterPage1">
+          <medium stock="a4" short="210mm" long="297mm" orientation="portrait"/>
+          <contentArea name="ContentArea1" x="10mm" y="36mm" w="190mm" h="235mm"/>
+
+          <subform name="MasterHeader" layout="positioned" x="10mm" y="10mm" w="190mm" h="24mm">
+            <bind match="none"/>
+            <draw name="CompanyTitle" x="0mm" y="0mm" w="76mm" h="8mm">
+              <ui><textEdit/></ui>
+              <value><text>COMPANY NAME / LOGO</text></value>
+              <font typeface="Arial" size="11pt" weight="bold"><fill><color value="25,45,85"/></fill></font>
+              <para hAlign="left" vAlign="middle"/>
+            </draw>
+            <draw name="DocumentTitle" x="77.9mm" y="0mm" w="57mm" h="10mm">
+              <ui><textEdit/></ui>
+              <value><text>COMMERCIAL DOCUMENT</text></value>
+              <font typeface="Arial" size="13pt" weight="bold"><fill><color value="20,20,20"/></fill></font>
+              <para hAlign="center" vAlign="middle"/>
+            </draw>
+            <draw name="LblReportDate" x="142mm" y="0mm" w="20mm" h="5mm">
+              <ui><textEdit/></ui>
+              <value><text>Date:</text></value>
+              <font typeface="Arial" size="8pt" weight="bold"/>
+              <para hAlign="right" vAlign="middle"/>
+            </draw>
+            <field name="ReportDate" x="163mm" y="0mm" w="27mm" h="5mm" access="readOnly">
+              <ui><dateTimeEdit/></ui>
+              <value><date/></value>
+              <format><picture>date{DD.MM.YYYY}</picture></format>
+              <bind match="none"><picture>date{YYYY-MM-DD}</picture></bind>
+              <font typeface="Arial" size="8pt"/>
+              <para hAlign="right" vAlign="middle"/>
+            </field>
+            <draw name="LblReportTime" x="142mm" y="5.5mm" w="20mm" h="5mm">
+              <ui><textEdit/></ui>
+              <value><text>Time:</text></value>
+              <font typeface="Arial" size="8pt" weight="bold"/>
+              <para hAlign="right" vAlign="middle"/>
+            </draw>
+            <field name="ReportTime" x="163mm" y="5.5mm" w="27mm" h="5mm" access="readOnly">
+              <ui><dateTimeEdit/></ui>
+              <value><time/></value>
+              <format><picture>time{HH:MM:SS}</picture></format>
+              <bind match="none"><picture>time{HH:MM:SS}</picture></bind>
+              <font typeface="Arial" size="8pt"/>
+              <para hAlign="right" vAlign="middle"/>
+            </field>
+            <draw name="HeaderDivider" x="0mm" y="22.5mm" w="190mm" h="0.5mm">
+              <value><line slope="/"><edge thickness="0.4mm"><color value="25,45,85"/></edge></line></value>
+            </draw>
+          </subform>
+
+          <subform name="MasterFooter" layout="positioned" x="10mm" y="273mm" w="190mm" h="14mm">
+            <bind match="none"/>
+            <draw name="FooterDivider" x="0mm" y="0mm" w="190mm" h="0.5mm">
+              <value><line slope="/"><edge thickness="0.2mm"><color value="180,180,180"/></edge></line></value>
+            </draw>
+            <draw name="FooterNote" x="0mm" y="2mm" w="148mm" h="6mm">
+              <ui><textEdit/></ui>
+              <value><text>Generated via SAP Forms Service by Adobe</text></value>
+              <font typeface="Arial" size="7.5pt"><fill><color value="100,100,100"/></fill></font>
+              <para hAlign="left" vAlign="middle"/>
+            </draw>
+            <field name="CurrentPage" x="154mm" y="2mm" w="15mm" h="6mm" access="readOnly">
+              <ui><numericEdit/></ui>
+              <value><integer/></value>
+              <format><picture>num{zzz9}</picture></format>
+              <bind match="none"/>
+              <font typeface="Arial" size="8pt"/>
+              <para hAlign="right" vAlign="middle"/>
+              <script contentType="application/x-javascript" runAt="both">this.rawValue = xfa.layout.page(this);</script>
+            </field>
+            <draw name="PageSlash" x="170mm" y="2mm" w="4mm" h="6mm">
+              <ui><textEdit/></ui>
+              <value><text>/</text></value>
+              <font typeface="Arial" size="8pt"/>
+              <para hAlign="center" vAlign="middle"/>
+            </draw>
+            <field name="TotalPages" x="175mm" y="2mm" w="15mm" h="6mm" access="readOnly">
+              <ui><numericEdit/></ui>
+              <value><integer/></value>
+              <format><picture>num{zzz9}</picture></format>
+              <bind match="none"/>
+              <font typeface="Arial" size="8pt"/>
+              <para hAlign="left" vAlign="middle"/>
+              <script contentType="application/x-javascript" runAt="both">this.rawValue = xfa.layout.pageCount();</script>
+            </field>
+          </subform>
+        </pageArea>
+      </pageSet>
+
+      <subform name="MainPage" layout="tb" w="190mm">
+        <bind match="none"/>
+
+        <subform name="DocumentHeader" layout="positioned" w="190mm" h="30mm">
+          <bind match="none"/>
+          <margin bottomInset="4mm"/>
+
+          <subform name="CustomerBox" layout="positioned" x="0mm" y="0mm" w="102.6mm" h="28mm">
+            <bind match="none"/>
+            <border>
+              <edge thickness="0.2mm"><color value="190,195,205"/></edge>
+              <fill><color value="250,251,253"/></fill>
+            </border>
+            <draw name="CustomerBoxLabel" x="3mm" y="2mm" w="96.6mm" h="5mm">
+              <ui><textEdit/></ui>
+              <value><text>RECIPIENT / CUSTOMER</text></value>
+              <font typeface="Arial" size="8pt" weight="bold"><fill><color value="25,45,85"/></fill></font>
+            </draw>
+            <field name="CustomerName" x="3mm" y="8mm" w="96.6mm" h="6mm" access="readOnly">
+              <ui><textEdit/></ui>
+              <value><text/></value>
+              <bind match="none"/>
+              <font typeface="Arial" size="9.5pt" weight="bold"/>
+            </field>
+            <field name="CustomerAddress" x="3mm" y="14.5mm" w="96.6mm" h="11mm" access="readOnly">
+              <ui><textEdit multiLine="1"/></ui>
+              <value><text/></value>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt"/>
+            </field>
+          </subform>
+
+          <subform name="MetaBox" layout="positioned" x="106.6mm" y="0mm" w="83.4mm" h="28mm">
+            <bind match="none"/>
+            <border>
+              <edge thickness="0.2mm"><color value="190,195,205"/></edge>
+            </border>
+            <draw name="LblDocNo" x="3mm" y="3mm" w="28mm" h="6mm">
+              <ui><textEdit/></ui>
+              <value><text>Document No:</text></value>
+              <font typeface="Arial" size="8.5pt" weight="bold"/>
+            </draw>
+            <field name="DocumentNumber" x="32mm" y="3mm" w="48.4mm" h="6mm" access="readOnly">
+              <ui><textEdit/></ui>
+              <value><text/></value>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt"/>
+              <para hAlign="right"/>
+            </field>
+            <draw name="LblDocDate" x="3mm" y="10mm" w="28mm" h="6mm">
+              <ui><textEdit/></ui>
+              <value><text>Document Date:</text></value>
+              <font typeface="Arial" size="8.5pt" weight="bold"/>
+            </draw>
+            <field name="DocumentDate" x="32mm" y="10mm" w="48.4mm" h="6mm" access="readOnly">
+              <ui><dateTimeEdit/></ui>
+              <value><date/></value>
+              <format><picture>date{DD.MM.YYYY}</picture></format>
+              <bind match="none"><picture>date{YYYY-MM-DD}</picture></bind>
+              <font typeface="Arial" size="8.5pt"/>
+              <para hAlign="right"/>
+            </field>
+            <draw name="LblCurrency" x="3mm" y="17mm" w="28mm" h="6mm">
+              <ui><textEdit/></ui>
+              <value><text>Currency:</text></value>
+              <font typeface="Arial" size="8.5pt" weight="bold"/>
+            </draw>
+            <field name="Currency" x="32mm" y="17mm" w="48.4mm" h="6mm" access="readOnly">
+              <ui><textEdit/></ui>
+              <value><text/></value>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt"/>
+              <para hAlign="right"/>
+            </field>
+          </subform>
+        </subform>
+
+        <subform name="ItemsTable" layout="table" columnWidths="13.3mm 30.4mm 66.5mm 19mm 28.5mm 32.3mm">
+          <bind match="none"/>
+          <margin bottomInset="4mm"/>
+          <overflow leader="HeaderRow"/>
+
+          <subform name="HeaderRow" layout="row">
+            <assist role="TH"/>
+            <occur min="1" max="-1"/>
+            <bind match="none"/>
+            <draw name="ThPos" minH="8mm">
+              <ui><textEdit/></ui>
+              <value><text>Item</text></value>
+              <font typeface="Arial" size="8.5pt" weight="bold"><fill><color value="255,255,255"/></fill></font>
+              <para hAlign="center" vAlign="middle"/>
+              <border><edge thickness="0.2mm"><color value="25,45,85"/></edge><fill><color value="25,45,85"/></fill></border>
+            </draw>
+            <draw name="ThMat" minH="8mm">
+              <ui><textEdit/></ui>
+              <value><text>Material</text></value>
+              <font typeface="Arial" size="8.5pt" weight="bold"><fill><color value="255,255,255"/></fill></font>
+              <para hAlign="left" vAlign="middle"/>
+              <margin leftInset="1.5mm"/>
+              <border><edge thickness="0.2mm"><color value="25,45,85"/></edge><fill><color value="25,45,85"/></fill></border>
+            </draw>
+            <draw name="ThDesc" minH="8mm">
+              <ui><textEdit/></ui>
+              <value><text>Description</text></value>
+              <font typeface="Arial" size="8.5pt" weight="bold"><fill><color value="255,255,255"/></fill></font>
+              <para hAlign="left" vAlign="middle"/>
+              <margin leftInset="1.5mm"/>
+              <border><edge thickness="0.2mm"><color value="25,45,85"/></edge><fill><color value="25,45,85"/></fill></border>
+            </draw>
+            <draw name="ThQty" minH="8mm">
+              <ui><textEdit/></ui>
+              <value><text>Quantity</text></value>
+              <font typeface="Arial" size="8.5pt" weight="bold"><fill><color value="255,255,255"/></fill></font>
+              <para hAlign="right" vAlign="middle"/>
+              <margin rightInset="1.5mm"/>
+              <border><edge thickness="0.2mm"><color value="25,45,85"/></edge><fill><color value="25,45,85"/></fill></border>
+            </draw>
+            <draw name="ThPrice" minH="8mm">
+              <ui><textEdit/></ui>
+              <value><text>Unit Price</text></value>
+              <font typeface="Arial" size="8.5pt" weight="bold"><fill><color value="255,255,255"/></fill></font>
+              <para hAlign="right" vAlign="middle"/>
+              <margin rightInset="1.5mm"/>
+              <border><edge thickness="0.2mm"><color value="25,45,85"/></edge><fill><color value="25,45,85"/></fill></border>
+            </draw>
+            <draw name="ThNet" minH="8mm">
+              <ui><textEdit/></ui>
+              <value><text>Net Amount</text></value>
+              <font typeface="Arial" size="8.5pt" weight="bold"><fill><color value="255,255,255"/></fill></font>
+              <para hAlign="right" vAlign="middle"/>
+              <margin rightInset="1.5mm"/>
+              <border><edge thickness="0.2mm"><color value="25,45,85"/></edge><fill><color value="25,45,85"/></fill></border>
+            </draw>
+          </subform>
+
+          <subform name="ItemRow" layout="row">
+            <occur min="1" max="-1"/>
+            <bind match="none"/>
+            <keep intact="contentArea"/>
+            <field name="ItemNo" minH="7mm" access="readOnly">
+              <ui><textEdit/></ui>
+              <value><text/></value>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt"/>
+              <para hAlign="center" vAlign="middle"/>
+              <border><edge thickness="0.15mm"><color value="210,215,220"/></edge></border>
+            </field>
+            <field name="ProductCode" minH="7mm" access="readOnly">
+              <ui><textEdit/></ui>
+              <value><text/></value>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt"/>
+              <para hAlign="left" vAlign="middle"/>
+              <margin leftInset="1.5mm"/>
+              <border><edge thickness="0.15mm"><color value="210,215,220"/></edge></border>
+            </field>
+            <field name="Description" minH="7mm" access="readOnly">
+              <ui><textEdit multiLine="1"/></ui>
+              <value><text/></value>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt"/>
+              <para hAlign="left" vAlign="middle"/>
+              <margin leftInset="1.5mm" rightInset="1.5mm"/>
+              <border><edge thickness="0.15mm"><color value="210,215,220"/></edge></border>
+            </field>
+            <field name="Quantity" minH="7mm" access="readOnly">
+              <ui><numericEdit/></ui>
+              <value><decimal/></value>
+              <format><picture>num{z,zzz,zz9.###}</picture></format>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt"/>
+              <para hAlign="right" vAlign="middle"/>
+              <margin rightInset="1.5mm"/>
+              <border><edge thickness="0.15mm"><color value="210,215,220"/></edge></border>
+            </field>
+            <field name="UnitPrice" minH="7mm" access="readOnly">
+              <ui><numericEdit/></ui>
+              <value><decimal/></value>
+              <format><picture>num{z,zzz,zz9.99}</picture></format>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt"/>
+              <para hAlign="right" vAlign="middle"/>
+              <margin rightInset="1.5mm"/>
+              <border><edge thickness="0.15mm"><color value="210,215,220"/></edge></border>
+            </field>
+            <field name="NetAmount" minH="7mm" access="readOnly">
+              <ui><numericEdit/></ui>
+              <value><decimal/></value>
+              <format><picture>num{z,zzz,zz9.99}</picture></format>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt" weight="bold"/>
+              <para hAlign="right" vAlign="middle"/>
+              <margin rightInset="1.5mm"/>
+              <border><edge thickness="0.15mm"><color value="210,215,220"/></edge></border>
+            </field>
+          </subform>
+        </subform>
+
+        <subform name="TotalsContainer" layout="positioned" w="190mm" h="24mm">
+          <bind match="none"/>
+          <keep intact="contentArea"/>
+          <subform name="TotalsBox" layout="positioned" x="115mm" y="0mm" w="75mm" h="23mm">
+            <bind match="none"/>
+            <border>
+              <edge thickness="0.2mm"><color value="190,195,205"/></edge>
+              <fill><color value="246,248,252"/></fill>
+            </border>
+            <draw name="LblSubtotal" x="3mm" y="2mm" w="34mm" h="6mm">
+              <ui><textEdit/></ui>
+              <value><text>Subtotal:</text></value>
+              <font typeface="Arial" size="8.5pt"/>
+            </draw>
+            <field name="SubtotalAmount" x="38mm" y="2mm" w="34mm" h="6mm" access="readOnly">
+              <ui><numericEdit/></ui>
+              <value><decimal/></value>
+              <format><picture>num{z,zzz,zz9.99}</picture></format>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt"/>
+              <para hAlign="right"/>
+            </field>
+            <draw name="LblTax" x="3mm" y="8.5mm" w="34mm" h="6mm">
+              <ui><textEdit/></ui>
+              <value><text>Tax:</text></value>
+              <font typeface="Arial" size="8.5pt"/>
+            </draw>
+            <field name="TaxAmount" x="38mm" y="8.5mm" w="34mm" h="6mm" access="readOnly">
+              <ui><numericEdit/></ui>
+              <value><decimal/></value>
+              <format><picture>num{z,zzz,zz9.99}</picture></format>
+              <bind match="none"/>
+              <font typeface="Arial" size="8.5pt"/>
+              <para hAlign="right"/>
+            </field>
+            <draw name="LblGrandTotal" x="3mm" y="15.5mm" w="34mm" h="6.5mm">
+              <ui><textEdit/></ui>
+              <value><text>GRAND TOTAL:</text></value>
+              <font typeface="Arial" size="9pt" weight="bold"><fill><color value="25,45,85"/></fill></font>
+            </draw>
+            <field name="GrossAmount" x="38mm" y="15.5mm" w="34mm" h="6.5mm" access="readOnly">
+              <ui><numericEdit/></ui>
+              <value><decimal/></value>
+              <format><picture>num{z,zzz,zz9.99}</picture></format>
+              <bind match="none"/>
+              <font typeface="Arial" size="9pt" weight="bold"><fill><color value="25,45,85"/></fill></font>
+              <para hAlign="right"/>
+            </field>
+          </subform>
+        </subform>
+      </subform>
+    </subform>
+  </template>
+
+  <localeSet xmlns="http://www.xfa.org/schema/xfa-locale-set/2.7/">
+    <locale name="tr_TR" desc="Turkish (Turkey)">
+      <datePatterns>
+        <datePattern name="med">DD.MM.YYYY</datePattern>
+        <datePattern name="short">DD.MM.YYYY</datePattern>
+      </datePatterns>
+      <timePatterns>
+        <timePattern name="med">HH:MM:SS</timePattern>
+        <timePattern name="short">HH:MM</timePattern>
+      </timePatterns>
+      <numberPatterns>
+        <numberPattern name="numeric">z,zzz,zz9.###</numberPattern>
+        <numberPattern name="currency">$ z,zzz,zz9.99</numberPattern>
+      </numberPatterns>
+      <numberSymbols>
+        <numberSymbol name="decimal">,</numberSymbol>
+        <numberSymbol name="grouping">.</numberSymbol>
+        <numberSymbol name="minus">-</numberSymbol>
+      </numberSymbols>
+      <currencySymbols>
+        <currencySymbol name="symbol">₺</currencySymbol>
+        <currencySymbol name="isoname">TRY</currencySymbol>
+      </currencySymbols>
+    </locale>
+  </localeSet>
+</xdp:xdp>

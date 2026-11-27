@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.svg text eol=lf
+*.xdp text eol=lf
+*.xsd text eol=lf

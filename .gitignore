@@ -1,0 +1,24 @@
+# Bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local test outputs, customer templates, and rendered previews
+output/
+scratch/
+tmp/
+*.preview.html
+*_preview.html
+*_grid.html
+*.pdf
+*.png
+*.jpg
+*.jpeg
+!assets/*.png
+!assets/*.svg

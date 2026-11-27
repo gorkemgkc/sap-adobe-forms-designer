@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Validate an Adobe LiveCycle Designer (.xdp) file for XFA 3.3 geometry, table, default-value, pattern, and font rules."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+ADS_SAFE_FONTS = {
+    "arial",
+    "myriad pro",
+    "courier new",
+    "times new roman",
+    "helvetica",
+    "courier",
+    "times",
+    "dejavu sans",
+    "liberation sans",
+}
+
+UNIT_TO_MM = {
+    "mm": 1.0,
+    "cm": 10.0,
+    "in": 25.4,
+    "pt": 25.4 / 72.0,
+    "px": 25.4 / 96.0,
+}
+
+DIM_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*(mm|cm|in|pt|px)?\s*$", re.IGNORECASE)
+DATE_NAME_RE = re.compile(r"(date|tarih|termin|gecerlilik)", re.IGNORECASE)
+TIME_NAME_RE = re.compile(r"(time|saat)", re.IGNORECASE)
+
+
+def local_name(tag: str) -> str:
+    return tag.split("}", 1)[-1] if "}" in tag else tag
+
+
+def child_by_name(node: ET.Element, name: str) -> ET.Element | None:
+    return next((c for c in node if local_name(c.tag) == name), None)
+
+
+def parse_mm(val: str | None, default: float | None = None) -> float | None:
+    if val is None or val == "":
+        return default
+    m = DIM_RE.match(val)
+    if not m:
+        return None
+    num = float(m.group(1))
+    unit = (m.group(2) or "pt").lower()
+    return num * UNIT_TO_MM[unit]
+
+
+def is_background_shape(elem: ET.Element) -> bool:
+    if local_name(elem.tag) != "draw":
+        return False
+    val = child_by_name(elem, "value")
+    if val is None:
+        return False
+    return any(local_name(c.tag) in {"rectangle", "line", "arc"} for c in val)
+
+
+def rects_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float], tol: float = 0.25) -> bool:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    if aw <= 0.6 or ah <= 0.6 or bw <= 0.6 or bh <= 0.6:
+        return False
+    return (
+        ax + tol < bx + bw
+        and ax + aw - tol > bx
+        and ay + tol < by + bh
+        and ay + ah - tol > by
+    )
+
+
+def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[dict[str, str]]:
+    findings: list[dict[str, str]] = []
+
+    def add(severity: str, code: str, message: str, element: str = "") -> None:
+        findings.append(
+            {"severity": severity, "code": code, "element": element, "message": message}
+        )
+
+    try:
+        text = xdp_path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        add("error", "ENCODING_UTF8", f"File is not valid UTF-8: {exc}")
+        return findings
+
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as exc:
+        add("error", "XML_PARSE", f"Malformed XML: {exc}")
+        return findings
+
+    if local_name(root.tag) != "xdp":
+        add("error", "ROOT_TAG", f"Root element must be <xdp:xdp>, got <{root.tag}>.")
+
+    template = child_by_name(root, "template")
+    if template is None:
+        add("error", "MISSING_TEMPLATE", "Missing <template> packet inside <xdp:xdp>.")
+        return findings
+
+    if "xfa.org/schema/xfa-template/" not in template.tag:
+        add("warning", "TEMPLATE_NS", f"Unexpected <template> namespace: {template.tag}")
+
+    root_subform = child_by_name(template, "subform")
+    if root_subform is None:
+        add("error", "MISSING_ROOT_SUBFORM", "<template> contains no root <subform>.")
+        return findings
+
+    # 1. Master page & contentArea checks
+    page_set = child_by_name(root_subform, "pageSet")
+    content_w_mm = 190.0
+    if page_set is None:
+        add("error", "MISSING_PAGESET", "Root subform is missing <pageSet>.")
+    else:
+        page_areas = [c for c in page_set if local_name(c.tag) == "pageArea"]
+        if not page_areas:
+            add("error", "MISSING_PAGEAREA", "<pageSet> contains no <pageArea>.")
+        for pa in page_areas:
+            pa_name = pa.attrib.get("name", "MasterPage")
+            medium = child_by_name(pa, "medium")
+            page_w, page_h = 210.0, 297.0
+            if medium is not None:
+                short_mm = parse_mm(medium.attrib.get("short"), 210.0) or 210.0
+                long_mm = parse_mm(medium.attrib.get("long"), 297.0) or 297.0
+                orient = medium.attrib.get("orientation", "portrait").lower()
+                page_w, page_h = (long_mm, short_mm) if orient == "landscape" else (short_mm, long_mm)
+            else:
+                add("warning", "MISSING_MEDIUM", f"<pageArea name='{pa_name}'> has no <medium>.", pa_name)
+
+            ca = child_by_name(pa, "contentArea")
+            if ca is None:
+                add("error", "MISSING_CONTENTAREA", f"<pageArea name='{pa_name}'> has no <contentArea>.", pa_name)
+                continue
+
+            cx = parse_mm(ca.attrib.get("x"), 0.0) or 0.0
+            cy = parse_mm(ca.attrib.get("y"), 0.0) or 0.0
+            cw = parse_mm(ca.attrib.get("w"), 0.0) or 0.0
+            ch = parse_mm(ca.attrib.get("h"), 0.0) or 0.0
+            content_w_mm = cw if cw > 0 else content_w_mm
+
+            if cx + cw > page_w + 0.2 or cy + ch > page_h + 0.2:
+                add(
+                    "error",
+                    "CONTENTAREA_OVERFLOW",
+                    f"contentArea ({cx:.1f}+{cw:.1f}mm, {cy:.1f}+{ch:.1f}mm) exceeds page ({page_w:.1f}x{page_h:.1f}mm).",
+                    pa_name,
+                )
+
+            for child in pa:
+                cname = local_name(child.tag)
+                if cname not in {"subform", "draw", "field"}:
+                    continue
+                el_id = child.attrib.get("name", cname)
+                if "watermark" in el_id.lower() or is_background_shape(child):
+                    continue
+                ex = parse_mm(child.attrib.get("x"), 0.0) or 0.0
+                ey = parse_mm(child.attrib.get("y"), 0.0) or 0.0
+                ew = parse_mm(child.attrib.get("w"), 0.0) or 0.0
+                eh = parse_mm(child.attrib.get("h"), 0.0) or 0.0
+                if rects_overlap((cx, cy, cw, ch), (ex, ey, ew, eh), tol=0.5):
+                    add(
+                        "warning",
+                        "MASTER_CONTENT_COLLISION",
+                        f"Master page element '{el_id}' (y={ey:.1f}..{ey+eh:.1f}mm) overlaps contentArea (y={cy:.1f}..{cy+ch:.1f}mm).",
+                        el_id,
+                    )
+
+    # 2. Body page root layout check
+    body_pages = [c for c in root_subform if local_name(c.tag) == "subform"]
+    if not body_pages:
+        add("error", "MISSING_BODY_SUBFORM", "Root subform has no body page <subform>.")
+
+    for bp in body_pages:
+        bp_name = bp.attrib.get("name", "BodyPage")
+        bp_layout = bp.attrib.get("layout", "positioned")
+        has_repeating = any(
+            local_name(el.tag) == "occur" and el.attrib.get("max") == "-1"
+            for el in bp.iter()
+        )
+        if has_repeating and bp_layout == "positioned":
+            add(
+                "error",
+                "POSITIONED_BODY_WITH_REPEATING_ROWS",
+                f"Body subform '{bp_name}' uses layout='positioned' with repeating items (max='-1'); use layout='tb'.",
+                bp_name,
+            )
+
+    def walk(node: ET.Element) -> None:
+        tag = local_name(node.tag)
+        name = node.attrib.get("name", tag)
+
+        if tag == "font":
+            tf = node.attrib.get("typeface", "").strip()
+            if tf and tf.lower() not in ADS_SAFE_FONTS:
+                add(
+                    "warning",
+                    "NON_ADS_SAFE_FONT",
+                    f"Font '{tf}' may not exist on SAP ADS; prefer Arial, Myriad Pro, or Courier New.",
+                    tf,
+                )
+
+        if tag == "field":
+            bind_el = child_by_name(node, "bind")
+            has_script = any(
+                local_name(c.tag) in {"script", "calculate", "event"} for c in node
+            )
+            if bind_el is None and not has_script:
+                add(
+                    "warning",
+                    "FIELD_IMPLICIT_BIND",
+                    f"Field '{name}' has no explicit <bind>; add <bind match='dataRef' ref='...'/> or <bind match='none'/>.",
+                    name,
+                )
+
+            # Check non-empty default value inside <field><value>
+            val_el = child_by_name(node, "value")
+            if val_el is not None and not allow_defaults:
+                for vchild in val_el:
+                    vtxt = (vchild.text or "").strip()
+                    if vtxt:
+                        add(
+                            "error",
+                            "NON_EMPTY_DEFAULT_VALUE",
+                            f"Field '{name}' has non-empty default value '{vtxt[:30]}'; empty <value> so missing SAP data never prints sample text.",
+                            name,
+                        )
+
+            # Check UI type & picture patterns for Date, Time, and Numeric fields
+            ui_el = child_by_name(node, "ui")
+            ui_child = next(iter(ui_el), None) if ui_el is not None else None
+            ui_type = local_name(ui_child.tag) if ui_child is not None else ""
+            fmt_el = child_by_name(node, "format")
+            pic_el = child_by_name(fmt_el, "picture") if fmt_el is not None else None
+            pic_txt = (pic_el.text or "").strip() if pic_el is not None else ""
+            bind_pic_el = child_by_name(bind_el, "picture") if bind_el is not None else None
+            bind_pic_txt = (bind_pic_el.text or "").strip() if bind_pic_el is not None else ""
+
+            if DATE_NAME_RE.search(name) and not TIME_NAME_RE.search(name):
+                if ui_type != "dateTimeEdit":
+                    add(
+                        "warning",
+                        "DATE_FIELD_UI_TYPE",
+                        f"Date-named field '{name}' uses <{ui_type}/> instead of <dateTimeEdit/>.",
+                        name,
+                    )
+                elif "date{" not in pic_txt:
+                    add(
+                        "warning",
+                        "DATE_FIELD_MISSING_FORMAT_PICTURE",
+                        f"Date field '{name}' is missing <format><picture>date{{DD.MM.YYYY}}</picture></format>.",
+                        name,
+                    )
+                elif "date{" not in bind_pic_txt:
+                    add(
+                        "warning",
+                        "DATE_FIELD_MISSING_DATA_PICTURE",
+                        f"Date field '{name}' should include <picture>date{{YYYY-MM-DD}}</picture> inside <bind> for SAP DATS compatibility.",
+                        name,
+                    )
+
+            if TIME_NAME_RE.search(name):
+                if ui_type != "dateTimeEdit":
+                    add(
+                        "warning",
+                        "TIME_FIELD_UI_TYPE",
+                        f"Time-named field '{name}' uses <{ui_type}/> instead of <dateTimeEdit/>.",
+                        name,
+                    )
+                elif "time{" not in pic_txt:
+                    add(
+                        "warning",
+                        "TIME_FIELD_MISSING_PICTURE",
+                        f"Time field '{name}' is missing <format><picture>time{{HH:MM:SS}}</picture></format>.",
+                        name,
+                    )
+
+            if ui_type == "numericEdit" and "num{" not in pic_txt:
+                add(
+                    "warning",
+                    "NUMERIC_MISSING_PICTURE",
+                    f"Numeric field '{name}' has <numericEdit/> without <format><picture>num{{...}}</picture></format>.",
+                    name,
+                )
+
+        if tag == "subform":
+            layout = node.attrib.get("layout", "positioned")
+
+            if layout == "positioned":
+                pw = parse_mm(node.attrib.get("w"))
+                ph = parse_mm(node.attrib.get("h"))
+                placed: list[tuple[str, tuple[float, float, float, float]]] = []
+                for ch in node:
+                    ctag = local_name(ch.tag)
+                    if ctag not in {"subform", "draw", "field"}:
+                        continue
+                    cname = ch.attrib.get("name", ctag)
+                    cx = parse_mm(ch.attrib.get("x"), 0.0)
+                    cy = parse_mm(ch.attrib.get("y"), 0.0)
+                    cw = parse_mm(ch.attrib.get("w"))
+                    ch_h = parse_mm(ch.attrib.get("h"))
+                    if cx is None or cy is None or cw is None or ch_h is None:
+                        add(
+                            "warning",
+                            "MISSING_COORDS_IN_POSITIONED",
+                            f"Child '{cname}' inside positioned subform '{name}' should define explicit x, y, w, h in mm.",
+                            cname,
+                        )
+                        continue
+                    if pw is not None and cx + cw > pw + 0.3:
+                        add(
+                            "error",
+                            "CHILD_OVERFLOW_X",
+                            f"'{cname}' (x+w={cx+cw:.1f}mm) exceeds parent '{name}' width ({pw:.1f}mm).",
+                            cname,
+                        )
+                    if ph is not None and cy + ch_h > ph + 0.3:
+                        add(
+                            "error",
+                            "CHILD_OVERFLOW_Y",
+                            f"'{cname}' (y+h={cy+ch_h:.1f}mm) exceeds parent '{name}' height ({ph:.1f}mm).",
+                            cname,
+                        )
+                    if not is_background_shape(ch):
+                        rect = (cx, cy, cw, ch_h)
+                        for prev_name, prev_rect in placed:
+                            if rects_overlap(prev_rect, rect):
+                                add(
+                                    "warning",
+                                    "SIBLING_OVERLAP",
+                                    f"Elements '{prev_name}' and '{cname}' overlap inside positioned subform '{name}'.",
+                                    f"{prev_name},{cname}",
+                                )
+                        placed.append((cname, rect))
+
+            elif layout == "table":
+                raw_cw = node.attrib.get("columnWidths", "").strip()
+                if not raw_cw:
+                    add("error", "TABLE_MISSING_COLWIDTHS", f"Table '{name}' is missing columnWidths attribute.", name)
+                else:
+                    tokens = raw_cw.split()
+                    parsed_cols = [parse_mm(tok) for tok in tokens]
+                    if any(v is None or v <= 0 for v in parsed_cols):
+                        add("error", "TABLE_INVALID_COLWIDTH", f"Table '{name}' has invalid columnWidths: '{raw_cw}'.", name)
+                    else:
+                        col_vals = [v for v in parsed_cols if v is not None]
+                        total_w = sum(col_vals)
+                        if total_w > content_w_mm + 0.3:
+                            add(
+                                "error",
+                                "TABLE_WIDTH_OVERFLOW",
+                                f"Table '{name}' columnWidths sum ({total_w:.1f}mm) exceeds contentArea width ({content_w_mm:.1f}mm).",
+                                name,
+                            )
+                        col_count = len(col_vals)
+                        for row in node:
+                            if local_name(row.tag) != "subform" or row.attrib.get("layout") != "row":
+                                continue
+                            rname = row.attrib.get("name", "row")
+                            cells = [c for c in row if local_name(c.tag) in {"draw", "field", "subform"}]
+                            span_sum = 0
+                            for cell in cells:
+                                cell_name = cell.attrib.get("name", local_name(cell.tag))
+                                for bad_attr in ("x", "y", "w"):
+                                    if bad_attr in cell.attrib:
+                                        add(
+                                            "error",
+                                            "TABLE_CELL_FIXED_GEOMETRY",
+                                            f"Cell '{cell_name}' in row '{rname}' must not set '{bad_attr}'; columnWidths controls cell width.",
+                                            cell_name,
+                                        )
+                                span = int(cell.attrib.get("colSpan", "1"))
+                                span_sum += col_count if span == -1 else span
+                            if span_sum != col_count:
+                                add(
+                                    "error",
+                                    "TABLE_ROW_COLUMN_MISMATCH",
+                                    f"Row '{rname}' in table '{name}' spans {span_sum} columns, expected {col_count} from columnWidths.",
+                                    rname,
+                                )
+
+        for child in node:
+            walk(child)
+
+    walk(root_subform)
+    return findings
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Validate an XFA .xdp file.")
+    parser.add_argument("xdp", help="Path to the .xdp file")
+    parser.add_argument("--allow-defaults", action="store_true", help="Allow non-empty default <value> inside <field>")
+    parser.add_argument("--json", action="store_true", help="Print findings as JSON")
+    args = parser.parse_args()
+
+    path = pathlib.Path(args.xdp)
+    if not path.is_file():
+        print(f"File not found: {path}", file=sys.stderr)
+        sys.exit(2)
+
+    findings = validate_xdp(path, allow_defaults=args.allow_defaults)
+    errors = [f for f in findings if f["severity"] == "error"]
+    warnings = [f for f in findings if f["severity"] == "warning"]
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "file": str(path),
+                    "valid": len(errors) == 0,
+                    "errorCount": len(errors),
+                    "warningCount": len(warnings),
+                    "findings": findings,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        if not findings:
+            print(f"PASS: {path.name} (0 errors, 0 warnings)")
+        else:
+            for item in findings:
+                sev = item["severity"].upper()
+                loc = f" [{item['element']}]" if item["element"] else ""
+                print(f"{sev} {item['code']}{loc}: {item['message']}")
+            print(f"\nSummary: {len(errors)} error(s), {len(warnings)} warning(s)")
+
+    sys.exit(1 if errors else 0)
+
+
+if __name__ == "__main__":
+    main()
