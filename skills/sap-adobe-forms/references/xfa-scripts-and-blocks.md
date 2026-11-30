@@ -113,7 +113,7 @@ Calculate the sum of a repeating field named `LineAmount` on the current page (`
 ## 6. e-Document (`e-Fatura` / `e-İrsaliye`) QR Code & ETTN Header Block
 
 ```xml
-<subform name="EDocumentBadge" layout="positioned" x="150mm" y="0mm" w="40mm" h="28mm">
+<subform name="EDocumentBadge" layout="position" x="150mm" y="0mm" w="40mm" h="28mm">
   <bind match="none"/>
   <field name="QrCode" x="14mm" y="0mm" w="24mm" h="22mm" access="readOnly">
     <ui><barcode type="QRCode" dataLength="600" errorCorrectionLevel="M"/></ui>

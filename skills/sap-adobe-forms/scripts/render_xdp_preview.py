@@ -287,7 +287,8 @@ def render_subform(
     show_field_names: bool,
 ) -> str:
     name = node.attrib.get("name", "subform")
-    layout = node.attrib.get("layout", "positioned")
+    layout = node.attrib.get("layout", "position")
+    is_pos_layout = layout in {"position", "positioned"}
     border_css = extract_border_css(node)
 
     margin = child_by_name(node, "margin")
@@ -309,7 +310,7 @@ def render_subform(
         h_attr = node.attrib.get("h")
         if w_attr:
             pos_css += f"width: {parse_mm(w_attr):.2f}mm; "
-        if h_attr and layout == "positioned":
+        if h_attr and is_pos_layout:
             pos_css += f"height: {parse_mm(h_attr):.2f}mm; "
 
     if layout == "table":
@@ -353,7 +354,7 @@ def render_subform(
         )
 
     inner_parts: list[str] = []
-    child_positioned = layout == "positioned"
+    child_positioned = is_pos_layout
     for ch in node:
         ctag = local_name(ch.tag)
         if ctag == "subform":

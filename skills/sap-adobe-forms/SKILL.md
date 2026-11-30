@@ -31,7 +31,11 @@ Answer in the user's language.
    - Multi-page dynamic content belongs in `<subform layout="tb">` inside `<contentArea>`, with `<overflow leader="HeaderRow"/>` on tables and `<keep intact="contentArea"/>` on item rows and summary blocks.
 5. **Single Repeatable `ItemRow`**: Never hardcode multiple static duplicate rows in `layout="table"`; define one repeatable `<subform name="ItemRow" layout="row">` (`max="-1"`) so developers bind `[*]` once in LiveCycle Designer.
 6. **ADS-Safe Fonts**: Restrict fonts to `Arial`, `Myriad Pro`, or `Courier New` so Turkish glyphs (`ğüşıöçĞÜŞİÖÇ`) never render as `#` on SAP ADS.
-7. **ABAP Cloud Clean Core**: Backend code MUST target **ABAP for Cloud Development** using C1-released `cl_fp_fdp_services` (`get_xsd_v2`, `read_to_xml_v2`) and `cl_fp_ads_util=>render_pdf` without Hungarian notation.
+7. **Strict XFA 3.3 Schema & LiveCycle Performance**:
+   - Use `layout="position"` on positioned `<subform>` containers — **NEVER** `layout="positioned"` (`Positioned` is the LiveCycle UI label; `positioned` in XML triggers hundreds of Acrobat Preview errors and freezes LiveCycle Designer's live DOM validator during binding).
+   - Never place `<script>` as a direct child of `<field>`; wrap runtime scripts inside `<event activity="ready" ref="$layout" name="event__layout_ready">` or `<calculate>`.
+   - Always include a complete `<localeSet>` (`<calendarSymbols>` + `full`/`long`/`med`/`short` date & time patterns) and wrap embedded Base64 `<image>` payloads at 76 characters per line.
+8. **ABAP Cloud Clean Core**: Backend code MUST target **ABAP for Cloud Development** using C1-released `cl_fp_fdp_services` (`get_xsd_v2`, `read_to_xml_v2`) and `cl_fp_ads_util=>render_pdf` without Hungarian notation.
 
 ---
 

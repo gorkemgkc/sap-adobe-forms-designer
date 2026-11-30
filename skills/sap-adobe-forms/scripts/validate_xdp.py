@@ -34,6 +34,14 @@ DIM_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*(mm|cm|in|pt|px)?\s*$", re.IGNOREC
 DATE_NAME_RE = re.compile(r"(date|tarih|termin|gecerlilik)", re.IGNORECASE)
 TIME_NAME_RE = re.compile(r"(time|saat)", re.IGNORECASE)
 
+VALID_SUBFORM_LAYOUTS = {"position", "tb", "lr-tb", "rl-tb", "table", "row", "rl-row"}
+VALID_HALIGN = {"left", "center", "right", "justify", "justifyAll", "radix"}
+VALID_VALIGN = {"top", "middle", "bottom"}
+VALID_PRESENCE = {"visible", "invisible", "hidden", "inactive"}
+VALID_ACCESS = {"open", "readOnly", "protected", "nonInteractive"}
+VALID_STROKE = {"solid", "dashed", "dotted", "dashDot", "dashDotDot", "lowered", "raised", "etched", "embossed"}
+VALID_KEEP_INTACT = {"none", "contentArea", "pageArea"}
+
 
 def local_name(tag: str) -> str:
     return tag.split("}", 1)[-1] if "}" in tag else tag
@@ -178,22 +186,54 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
 
     for bp in body_pages:
         bp_name = bp.attrib.get("name", "BodyPage")
-        bp_layout = bp.attrib.get("layout", "positioned")
+        bp_layout = bp.attrib.get("layout", "position")
         has_repeating = any(
             local_name(el.tag) == "occur" and el.attrib.get("max") == "-1"
             for el in bp.iter()
         )
-        if has_repeating and bp_layout == "positioned":
+        if has_repeating and bp_layout == "position":
             add(
                 "error",
-                "POSITIONED_BODY_WITH_REPEATING_ROWS",
-                f"Body subform '{bp_name}' uses layout='positioned' with repeating items (max='-1'); use layout='tb'.",
+                "POSITION_BODY_WITH_REPEATING_ROWS",
+                f"Body subform '{bp_name}' uses layout='position' with repeating items (max='-1'); use layout='tb'.",
                 bp_name,
             )
 
     def walk(node: ET.Element) -> None:
         tag = local_name(node.tag)
         name = node.attrib.get("name", tag)
+
+        if "presence" in node.attrib and node.attrib["presence"] not in VALID_PRESENCE:
+            add(
+                "error",
+                "INVALID_ENUM_PRESENCE",
+                f"Invalid presence='{node.attrib['presence']}' on '{name}'; allowed: {sorted(VALID_PRESENCE)}.",
+                name,
+            )
+
+        if tag == "para":
+            if "hAlign" in node.attrib and node.attrib["hAlign"] not in VALID_HALIGN:
+                add("error", "INVALID_ENUM_HALIGN", f"Invalid hAlign='{node.attrib['hAlign']}'.", name)
+            if "vAlign" in node.attrib and node.attrib["vAlign"] not in VALID_VALIGN:
+                add("error", "INVALID_ENUM_VALIGN", f"Invalid vAlign='{node.attrib['vAlign']}'.", name)
+
+        if tag == "edge" and "stroke" in node.attrib and node.attrib["stroke"] not in VALID_STROKE:
+            add("error", "INVALID_ENUM_STROKE", f"Invalid edge stroke='{node.attrib['stroke']}'.", name)
+
+        if tag == "keep":
+            for kattr in ("intact", "next", "previous"):
+                if kattr in node.attrib and node.attrib[kattr] not in VALID_KEEP_INTACT:
+                    add("error", "INVALID_ENUM_KEEP", f"Invalid keep {kattr}='{node.attrib[kattr]}'.", name)
+
+        if tag == "image":
+            img_txt = node.text or ""
+            if len(img_txt) > 4096 and "\n" not in img_txt.strip():
+                add(
+                    "warning",
+                    "UNCHUNKED_BASE64_IMAGE",
+                    "Embedded <image> Base64 exceeds 4 KB on a single line; wrap at 76 chars/line to prevent LiveCycle XML Source lag.",
+                    name,
+                )
 
         if tag == "font":
             tf = node.attrib.get("typeface", "").strip()
@@ -206,6 +246,15 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
                 )
 
         if tag == "field":
+            if "access" in node.attrib and node.attrib["access"] not in VALID_ACCESS:
+                add("error", "INVALID_ENUM_ACCESS", f"Invalid access='{node.attrib['access']}' on field '{name}'.", name)
+            if any(local_name(c.tag) == "script" for c in node):
+                add(
+                    "error",
+                    "BARE_FIELD_SCRIPT",
+                    f"Field '{name}' has a direct <script> child; wrap it inside <event activity='...' ...> or <calculate>.",
+                    name,
+                )
             bind_el = child_by_name(node, "bind")
             has_script = any(
                 local_name(c.tag) in {"script", "calculate", "event"} for c in node
@@ -289,9 +338,18 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
                 )
 
         if tag == "subform":
-            layout = node.attrib.get("layout", "positioned")
+            raw_layout = node.attrib.get("layout")
+            if raw_layout is not None and raw_layout not in VALID_SUBFORM_LAYOUTS:
+                hint = " Did you mean layout='position'?" if raw_layout == "positioned" else ""
+                add(
+                    "error",
+                    "INVALID_ENUM_LAYOUT",
+                    f"Subform '{name}' has invalid layout='{raw_layout}'. Allowed XFA values: {sorted(VALID_SUBFORM_LAYOUTS)}.{hint}",
+                    name,
+                )
+            layout = raw_layout or "position"
 
-            if layout == "positioned":
+            if layout == "position":
                 pw = parse_mm(node.attrib.get("w"))
                 ph = parse_mm(node.attrib.get("h"))
                 placed: list[tuple[str, tuple[float, float, float, float]]] = []
@@ -388,6 +446,32 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
             walk(child)
 
     walk(root_subform)
+
+    locale_set = child_by_name(root, "localeSet")
+    if locale_set is not None:
+        for loc in locale_set:
+            if local_name(loc.tag) != "locale":
+                continue
+            loc_name = loc.attrib.get("name", "locale")
+            if child_by_name(loc, "calendarSymbols") is None:
+                add(
+                    "warning",
+                    "INCOMPLETE_LOCALE_CALENDAR",
+                    f"<locale name='{loc_name}'> is missing <calendarSymbols>; include full Gregorian symbols to prevent Acrobat Preview warnings.",
+                    loc_name,
+                )
+            dp = child_by_name(loc, "datePatterns")
+            if dp is not None:
+                tiers = {c.attrib.get("name", "") for c in dp if local_name(c.tag) == "datePattern"}
+                missing_tiers = {"full", "long", "med", "short"} - tiers
+                if missing_tiers:
+                    add(
+                        "warning",
+                        "INCOMPLETE_LOCALE_DATE_PATTERNS",
+                        f"<locale name='{loc_name}'> is missing datePattern tiers: {sorted(missing_tiers)}.",
+                        loc_name,
+                    )
+
     return findings
 
 

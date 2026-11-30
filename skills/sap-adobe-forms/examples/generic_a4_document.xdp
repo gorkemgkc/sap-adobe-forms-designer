@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <?xfa generator="AdobeLiveCycleDesigner_V11.0" APIVersion="3.6.13295.0"?>
-<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/" timeStamp="2026-11-27T17:00:46Z" uuid="0cbf02e3-38c0-4bd1-b034-80a3a9a81f3b">
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/" timeStamp="2026-11-30T10:44:33Z" uuid="53962b2a-2eed-48a8-bfde-f6132fc17bd9">
   <config xmlns="http://www.xfa.org/schema/xci/3.0/">
     <agent name="designer">
       <destination>pdf</destination>
@@ -28,7 +28,7 @@
           <medium stock="a4" short="210mm" long="297mm" orientation="portrait"/>
           <contentArea name="ContentArea1" x="10mm" y="36mm" w="190mm" h="235mm"/>
 
-          <subform name="MasterHeader" layout="positioned" x="10mm" y="10mm" w="190mm" h="24mm">
+          <subform name="MasterHeader" layout="position" x="10mm" y="10mm" w="190mm" h="24mm">
             <bind match="none"/>
             <draw name="CompanyTitle" x="0mm" y="0mm" w="76mm" h="8mm">
               <ui><textEdit/></ui>
@@ -75,7 +75,7 @@
             </draw>
           </subform>
 
-          <subform name="MasterFooter" layout="positioned" x="10mm" y="273mm" w="190mm" h="14mm">
+          <subform name="MasterFooter" layout="position" x="10mm" y="273mm" w="190mm" h="14mm">
             <bind match="none"/>
             <draw name="FooterDivider" x="0mm" y="0mm" w="190mm" h="0.5mm">
               <value><line slope="/"><edge thickness="0.2mm"><color value="180,180,180"/></edge></line></value>
@@ -93,7 +93,9 @@
               <bind match="none"/>
               <font typeface="Arial" size="8pt"/>
               <para hAlign="right" vAlign="middle"/>
-              <script contentType="application/x-javascript" runAt="both">this.rawValue = xfa.layout.page(this);</script>
+              <event activity="ready" ref="$layout" name="event__layout_ready">
+                <script contentType="application/x-javascript" runAt="both">this.rawValue = xfa.layout.page(this);</script>
+              </event>
             </field>
             <draw name="PageSlash" x="170mm" y="2mm" w="4mm" h="6mm">
               <ui><textEdit/></ui>
@@ -108,7 +110,9 @@
               <bind match="none"/>
               <font typeface="Arial" size="8pt"/>
               <para hAlign="left" vAlign="middle"/>
-              <script contentType="application/x-javascript" runAt="both">this.rawValue = xfa.layout.pageCount();</script>
+              <event activity="ready" ref="$layout" name="event__layout_ready">
+                <script contentType="application/x-javascript" runAt="both">this.rawValue = xfa.layout.pageCount();</script>
+              </event>
             </field>
           </subform>
         </pageArea>
@@ -117,11 +121,11 @@
       <subform name="MainPage" layout="tb" w="190mm">
         <bind match="none"/>
 
-        <subform name="DocumentHeader" layout="positioned" w="190mm" h="30mm">
+        <subform name="DocumentHeader" layout="position" w="190mm" h="30mm">
           <bind match="none"/>
           <margin bottomInset="4mm"/>
 
-          <subform name="CustomerBox" layout="positioned" x="0mm" y="0mm" w="102.6mm" h="28mm">
+          <subform name="CustomerBox" layout="position" x="0mm" y="0mm" w="102.6mm" h="28mm">
             <bind match="none"/>
             <border>
               <edge thickness="0.2mm"><color value="190,195,205"/></edge>
@@ -146,7 +150,7 @@
             </field>
           </subform>
 
-          <subform name="MetaBox" layout="positioned" x="106.6mm" y="0mm" w="83.4mm" h="28mm">
+          <subform name="MetaBox" layout="position" x="106.6mm" y="0mm" w="83.4mm" h="28mm">
             <bind match="none"/>
             <border>
               <edge thickness="0.2mm"><color value="190,195,205"/></edge>
@@ -312,10 +316,10 @@
           </subform>
         </subform>
 
-        <subform name="TotalsContainer" layout="positioned" w="190mm" h="24mm">
+        <subform name="TotalsContainer" layout="position" w="190mm" h="24mm">
           <bind match="none"/>
           <keep intact="contentArea"/>
-          <subform name="TotalsBox" layout="positioned" x="115mm" y="0mm" w="75mm" h="23mm">
+          <subform name="TotalsBox" layout="position" x="115mm" y="0mm" w="75mm" h="23mm">
             <bind match="none"/>
             <border>
               <edge thickness="0.2mm"><color value="190,195,205"/></edge>
@@ -368,26 +372,57 @@
 
   <localeSet xmlns="http://www.xfa.org/schema/xfa-locale-set/2.7/">
     <locale name="tr_TR" desc="Turkish (Turkey)">
+      <calendarSymbols name="gregorian">
+        <monthNames>
+          <month>Ocak</month><month>Şubat</month><month>Mart</month><month>Nisan</month>
+          <month>Mayıs</month><month>Haziran</month><month>Temmuz</month><month>Ağustos</month>
+          <month>Eylül</month><month>Ekim</month><month>Kasım</month><month>Aralık</month>
+        </monthNames>
+        <monthNames abbr="1">
+          <month>Oca</month><month>Şub</month><month>Mar</month><month>Nis</month>
+          <month>May</month><month>Haz</month><month>Tem</month><month>Ağu</month>
+          <month>Eyl</month><month>Eki</month><month>Kas</month><month>Ara</month>
+        </monthNames>
+        <dayNames>
+          <day>Pazar</day><day>Pazartesi</day><day>Salı</day><day>Çarşamba</day>
+          <day>Perşembe</day><day>Cuma</day><day>Cumartesi</day>
+        </dayNames>
+        <dayNames abbr="1">
+          <day>Paz</day><day>Pzt</day><day>Sal</day><day>Çar</day>
+          <day>Per</day><day>Cum</day><day>Cmt</day>
+        </dayNames>
+        <meridiemNames><meridiem>ÖÖ</meridiem><meridiem>ÖS</meridiem></meridiemNames>
+        <eraNames><era>MÖ</era><era>MS</era></eraNames>
+      </calendarSymbols>
       <datePatterns>
+        <datePattern name="full">DD MMMM YYYY EEEE</datePattern>
+        <datePattern name="long">DD MMMM YYYY</datePattern>
         <datePattern name="med">DD.MM.YYYY</datePattern>
         <datePattern name="short">DD.MM.YYYY</datePattern>
       </datePatterns>
       <timePatterns>
+        <timePattern name="full">HH:MM:SS Z</timePattern>
+        <timePattern name="long">HH:MM:SS Z</timePattern>
         <timePattern name="med">HH:MM:SS</timePattern>
         <timePattern name="short">HH:MM</timePattern>
       </timePatterns>
+      <dateTimeSymbols>GyMdkHmsSEDFwWahKzZ</dateTimeSymbols>
       <numberPatterns>
         <numberPattern name="numeric">z,zzz,zz9.###</numberPattern>
         <numberPattern name="currency">$ z,zzz,zz9.99</numberPattern>
+        <numberPattern name="percent">z,zzz,zz9%</numberPattern>
       </numberPatterns>
       <numberSymbols>
         <numberSymbol name="decimal">,</numberSymbol>
         <numberSymbol name="grouping">.</numberSymbol>
+        <numberSymbol name="percent">%</numberSymbol>
         <numberSymbol name="minus">-</numberSymbol>
+        <numberSymbol name="zero">0</numberSymbol>
       </numberSymbols>
       <currencySymbols>
         <currencySymbol name="symbol">₺</currencySymbol>
         <currencySymbol name="isoname">TRY</currencySymbol>
+        <currencySymbol name="decimal">,</currencySymbol>
       </currencySymbols>
     </locale>
   </localeSet>

@@ -65,7 +65,7 @@ def summarize_node(node: ET.Element, path_prefix: str = "") -> dict | None:
     sf_info: dict = {
         "kind": "subform",
         "name": name,
-        "layout": node.attrib.get("layout", "positioned"),
+        "layout": node.attrib.get("layout", "position"),
     }
     if "columnWidths" in node.attrib:
         sf_info["columnWidths"] = node.attrib["columnWidths"]

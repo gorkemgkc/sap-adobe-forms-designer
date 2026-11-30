@@ -30,17 +30,22 @@ Every file MUST be UTF-8 encoded XML wrapped in `<xdp:xdp>` with these exact pac
 
 ---
 
-## 3. Body Page Hierarchy (`tb` Flowed vs `positioned`)
+## 3. Body Page Hierarchy (`tb` Flowed vs `position`)
 
 1. **Body Page Root Subform (`layout="tb"`):**
    - MUST use `layout="tb"` (Top-to-Bottom Flowed) with `w` equal to `contentArea.w`.
-   - Never use `layout="positioned"` on a root body page that contains repeating rows (`max="-1"`).
-2. **Side-by-Side Positioned Containers (`layout="positioned"`):**
-   - Wrap side-by-side blocks in `<subform layout="positioned" w="..." h="...">`.
-   - Direct children inside `layout="positioned"` MUST specify explicit `x`, `y`, `w`, `h` in `mm` satisfying `x + w <= parent.w` and `y + h <= parent.h` without unintended sibling bounding-box overlaps.
+   - Never use `layout="position"` on a root body page that contains repeating rows (`max="-1"`).
+2. **Side-by-Side Positioned Containers (`layout="position"`):**
+   - Wrap side-by-side blocks in `<subform layout="position" w="..." h="...">`.
+   - **CRITICAL XFA 3.3 ENUM RULE:** The XML attribute value is strictly `layout="position"` — **NEVER** `layout="positioned"`. Although LiveCycle Designer's Object palette displays `"Positioned"` in the UI, writing `layout="positioned"` in XML causes 200+ *"Invalid enumerated value: positioned"* popup errors in Preview PDF and severely lags LiveCycle Designer's UI when editing bindings.
+   - Direct children inside `layout="position"` MUST specify explicit `x`, `y`, `w`, `h` in `mm` satisfying `x + w <= parent.w` and `y + h <= parent.h` without unintended sibling bounding-box overlaps.
    - If a side-by-side block wraps an inner `layout="table"`, set the wrapper subform to `layout="tb"` with explicit `x`, `y`, `w`, `h` so the table flows cleanly from `(0, 0)` inside that wrapper.
 3. **Keep Together (`<keep>`):**
    - Add `<keep intact="contentArea"/>` on item rows, totals blocks, and signature blocks so they never split mid-box across a page break.
+4. **Field Scripts & Embedded Base64 Images:**
+   - Never put `<script>` directly under `<field>`; wrap inside `<event activity="ready" ref="$layout" name="event__layout_ready"><script .../></event>` or `<calculate><script .../></calculate>`.
+   - Wrap Base64 `<image>` strings at 76 characters per line so LiveCycle Designer's XML Source editor never stalls on multi-kilobyte single lines.
+   - When embedding `<localeSet>`, always include `<calendarSymbols name="gregorian">` and all four `<datePattern>` / `<timePattern>` tiers (`full`, `long`, `med`, `short`).
 
 ---
 
