@@ -199,9 +199,30 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
                 bp_name,
             )
 
-    def walk(node: ET.Element) -> None:
+    def has_visible_left_border(elem: ET.Element) -> bool:
+        b = child_by_name(elem, "border")
+        if b is None or b.attrib.get("presence") in {"hidden", "invisible"}:
+            return False
+        edges = [c for c in b if local_name(c.tag) == "edge"]
+        if not edges:
+            return False
+        left_edge = edges[3] if len(edges) >= 4 else edges[0]
+        return left_edge.attrib.get("presence", "visible") == "visible"
+
+    used_fonts: set[str] = set()
+    css_font_re = re.compile(r"font-family\s*:\s*([^;\"']+)", re.IGNORECASE)
+
+    def walk(node: ET.Element, in_page_area: bool = False) -> None:
         tag = local_name(node.tag)
         name = node.attrib.get("name", tag)
+        if tag == "pageArea":
+            in_page_area = True
+        style_attr = node.attrib.get("style", "")
+        if style_attr:
+            for fm in css_font_re.finditer(style_attr):
+                fam = fm.group(1).split(",")[0].strip().strip("'\"")
+                if fam:
+                    used_fonts.add(fam)
 
         if "presence" in node.attrib and node.attrib["presence"] not in VALID_PRESENCE:
             add(
@@ -225,6 +246,17 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
                 if kattr in node.attrib and node.attrib[kattr] not in VALID_KEEP_INTACT:
                     add("error", "INVALID_ENUM_KEEP", f"Invalid keep {kattr}='{node.attrib[kattr]}'.", name)
 
+        if tag == "event" and node.attrib.get("ref") == "$form":
+            scr = child_by_name(node, "script")
+            scr_txt = (scr.text or "") if scr is not None else ""
+            if "layout.page" in scr_txt or "pageCount" in scr_txt:
+                add(
+                    "warning",
+                    "FORM_READY_PAGE_LAYOUT_API",
+                    "Event uses ref='$form' (form:ready) with xfa.layout.page/pageCount; use activity='ready' ref='$layout' so pagination is available on SAP ADS.",
+                    name,
+                )
+
         if tag == "image":
             img_txt = node.text or ""
             if len(img_txt) > 4096 and "\n" not in img_txt.strip():
@@ -237,6 +269,8 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
 
         if tag == "font":
             tf = node.attrib.get("typeface", "").strip()
+            if tf:
+                used_fonts.add(tf)
             if tf and tf.lower() not in ADS_SAFE_FONTS:
                 add(
                     "warning",
@@ -336,6 +370,36 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
                     f"Numeric field '{name}' has <numericEdit/> without <format><picture>num{{...}}</picture></format>.",
                     name,
                 )
+
+            if not in_page_area:
+                if "minW" in node.attrib:
+                    add(
+                        "warning",
+                        "BORDERED_FIELD_EXPAND_WIDTH",
+                        f"Field '{name}' sets minW (Expand to fit Width); keep fixed w/columnWidths and use minH (Expand to fit Height) instead.",
+                        name,
+                    )
+                if has_visible_left_border(node):
+                    if ui_type == "textEdit" and "h" in node.attrib and "minH" not in node.attrib:
+                        add(
+                            "warning",
+                            "BORDERED_FIELD_FIXED_HEIGHT",
+                            f"Bordered text field '{name}' uses fixed h='{node.attrib['h']}' instead of minH; use minH (Expand to fit Height, not Width) in a table/flowed row and multiLine='1' where needed.",
+                            name,
+                        )
+                    para_el = child_by_name(node, "para")
+                    h_align = para_el.attrib.get("hAlign", "left") if para_el is not None else "left"
+                    fld_margin = child_by_name(node, "margin")
+                    ui_margin = child_by_name(ui_child, "margin") if ui_child is not None else None
+                    left_mm = (parse_mm(fld_margin.attrib.get("leftInset"), 0.0) if fld_margin is not None else 0.0) or 0.0
+                    ui_left_mm = (parse_mm(ui_margin.attrib.get("leftInset"), 0.0) if ui_margin is not None else 0.0) or 0.0
+                    if h_align == "left" and left_mm + ui_left_mm < 0.8:
+                        add(
+                            "warning",
+                            "BORDERED_FIELD_TIGHT_LEFT_INSET",
+                            f"Bordered field '{name}' has <0.8mm leftInset; add leftInset>='1.5mm' so text does not touch the cell border.",
+                            name,
+                        )
 
         if tag == "subform":
             raw_layout = node.attrib.get("layout")
@@ -443,9 +507,18 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
                                 )
 
         for child in node:
-            walk(child)
+            walk(child, in_page_area)
 
     walk(root_subform)
+
+    non_mono_fonts = {f.lower(): f for f in used_fonts if f.lower() not in {"courier new", "courier"}}
+    if len(non_mono_fonts) > 1:
+        add(
+            "warning",
+            "MIXED_DOCUMENT_FONTS",
+            f"Template mixes multiple typefaces ({sorted(non_mono_fonts.values())}); standardize the entire form on a single typeface (e.g., Arial).",
+            "template",
+        )
 
     locale_set = child_by_name(root, "localeSet")
     if locale_set is not None:

@@ -40,12 +40,14 @@ Every file MUST be UTF-8 encoded XML wrapped in `<xdp:xdp>` with these exact pac
    - **CRITICAL XFA 3.3 ENUM RULE:** The XML attribute value is strictly `layout="position"` — **NEVER** `layout="positioned"`. Although LiveCycle Designer's Object palette displays `"Positioned"` in the UI, writing `layout="positioned"` in XML causes 200+ *"Invalid enumerated value: positioned"* popup errors in Preview PDF and severely lags LiveCycle Designer's UI when editing bindings.
    - Direct children inside `layout="position"` MUST specify explicit `x`, `y`, `w`, `h` in `mm` satisfying `x + w <= parent.w` and `y + h <= parent.h` without unintended sibling bounding-box overlaps.
    - If a side-by-side block wraps an inner `layout="table"`, set the wrapper subform to `layout="tb"` with explicit `x`, `y`, `w`, `h` so the table flows cleanly from `(0, 0)` inside that wrapper.
-3. **Keep Together (`<keep>`):**
-   - Add `<keep intact="contentArea"/>` on item rows, totals blocks, and signature blocks so they never split mid-box across a page break.
-4. **Field Scripts & Embedded Base64 Images:**
+3. **Keep Together & Single-Page Fit vs. Multi-Page Overflow (`<keep>`):**
+   - Add `<keep intact="contentArea"/>` on item rows, totals blocks, and end-of-document terms/approval blocks (`layout="tb"` inside the body flow) so they stay on Page 1 when there are few items (verify total Design View body height `<= contentArea.h` so an empty/1-row form never spills onto Page 2!) and move cleanly as a unit onto Page 2..N when many items overflow the table.
+   - Keep repeating page-bottom graphics (lines, certification logos, legal footers) in `<pageArea>` outside `<contentArea>` rather than in the body flow so they always sit pinned at the bottom of the page.
+4. **Field Scripts, Embedded Base64 Images & Editing Existing `.xdp` Files:**
    - Never put `<script>` directly under `<field>`; wrap inside `<event activity="ready" ref="$layout" name="event__layout_ready"><script .../></event>` or `<calculate><script .../></calculate>`.
    - Wrap Base64 `<image>` strings at 76 characters per line so LiveCycle Designer's XML Source editor never stalls on multi-kilobyte single lines.
    - When embedding `<localeSet>`, always include `<calendarSymbols name="gregorian">` and all four `<datePattern>` / `<timePattern>` tiers (`full`, `long`, `med`, `short`).
+   - **Remove Stale `<?renderCache.subset ...?>` When Editing Existing `.xdp` Files:** LiveCycle Designer caches glyph subsets of static labels inside `<?renderCache.subset ...?>` processing instructions. Always strip `<?renderCache.subset ...?>` lines after modifying static text or fonts in XML so LiveCycle and SAP ADS regenerate fresh font subsets without missing characters.
 
 ---
 
@@ -68,6 +70,35 @@ Every file MUST be UTF-8 encoded XML wrapped in `<xdp:xdp>` with these exact pac
 4. **Cell Rules:**
    - Direct children of `layout="row"` MUST NOT set `x`, `y`, or `w` attributes (`columnWidths` and optional `colSpan` control horizontal sizing).
    - Use 4-edge `<border>` elements (`top`, `right`, `bottom`, `left` clockwise) when styling specific sides (e.g., solid top/bottom header borders or `stroke="dotted"` bottom item borders with `presence="hidden"` vertical edges).
+5. **Bordered Header / Metadata Grids (`Expand to fit Height` + `Allow Multiple Lines` + Inner Padding):**
+   - Whenever document header fields (e.g., `COMPANY`, `Attention to`, `Quote Reference`, `Date`, `Currency`) have visible cell borders, wrap the grid in `<subform layout="table" columnWidths="...">` with `<subform layout="row">` rows rather than `layout="position"`. In `layout="row"`, all sibling cells stretch vertically together if any field wraps, keeping borders flush and pushing lower content down cleanly.
+   - Set **`minH="9.5mm"`** (omit `h="..."` and never set `minW="..."`) on every cell: in LiveCycle Designer this checks **Layout -> Height -> Expand to fit** while leaving **Width -> Expand to fit** unchecked.
+   - Add **`<textEdit multiLine="1"/>`** (*Allow Multiple Lines*) on text fields where runtime data may wrap onto multiple lines (company names, addresses, person names, references, notes). Leave short fixed-format fields (e.g., `<dateTimeEdit/>` dates or 3-char currency codes) single-line as appropriate while still using `minH` so they stretch with their row.
+   - Give bordered cells `<margin topInset="1mm" bottomInset="1mm" leftInset="1.5mm" rightInset="1mm"/>` so text never touches vertical borders. When a `<field>` uses an inline `<caption>`, set `<ui><textEdit><margin leftInset="2mm"/></textEdit></ui>` so the value text never touches the caption/value boundary without shifting the caption itself.
+   ```xml
+   <subform name="HeaderTable" layout="table" columnWidths="38mm 73mm 38mm 48mm">
+     <bind match="none"/>
+     <subform name="CompanyRow" layout="row">
+       <bind match="none"/>
+       <draw name="CompanyLabel" minH="9.5mm">
+         <ui><textEdit/></ui>
+         <value><text>COMPANY</text></value>
+         <font typeface="Arial" weight="bold"/>
+         <margin topInset="1mm" bottomInset="1mm" leftInset="1.5mm" rightInset="1mm"/>
+         <para vAlign="middle"/>
+         <border><edge/></border>
+       </draw>
+       <field name="Company" colSpan="3" minH="9.5mm">
+         <ui><textEdit multiLine="1"/></ui>
+         <font typeface="Arial"/>
+         <margin topInset="1mm" bottomInset="1mm" leftInset="1.5mm" rightInset="1mm"/>
+         <para vAlign="middle"/>
+         <bind match="dataRef" ref="$.HeaderType.Company"/>
+         <border><edge/></border>
+       </field>
+     </subform>
+   </subform>
+   ```
 
 ---
 
@@ -114,5 +145,6 @@ Every file MUST be UTF-8 encoded XML wrapped in `<xdp:xdp>` with these exact pac
        <bind match="none"/>
      </field>
      ```
-3. **ADS-Safe Fonts (Turkish Glyph Safety):**
+3. **ADS-Safe Fonts & Single-Typeface Consistency (Turkish Glyph Safety):**
    - Restrict fonts to **`Arial`**, **`Myriad Pro`**, or **`Courier New`**. Non-standard desktop fonts missing on SAP ADS render `ğ, ü, ş, ı, ö, ç, Ğ, Ü, Ş, İ, Ö, Ç` as `#`.
+   - **Never mix different font families in the same output form** (e.g., `Myriad Pro` on header labels and `Arial` on values/tables). Standardize the entire `<template>` (including `<exData contentType="text/html">` rich-text `font-family` styles) on **one** typeface (`Arial` by default). When modifying an existing `.xdp` that has mixed fonts, normalize all elements to a single typeface unless the user explicitly requests a secondary font (such as `Courier New` for fixed-width codes).

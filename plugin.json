@@ -1,7 +1,7 @@
 {
   "name": "sap-adobe-forms-designer",
   "displayName": "SAP Adobe Forms (.xdp) Designer",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "repository": "https://github.com/GorkemUS/sap-adobe-forms-designer",
   "description": "Design, inspect, validate, and preview SAP Adobe LiveCycle Designer (.xdp / XFA 3.3) print forms from screenshots, PDFs, or RAP Service Definitions for SAP S/4HANA Cloud and Forms Service by Adobe (ADS).",
   "logo": "assets/logo.svg",

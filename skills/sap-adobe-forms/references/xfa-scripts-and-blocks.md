@@ -129,3 +129,44 @@ Calculate the sum of a repeating field named `LineAmount` on the current page (`
   </field>
 </subform>
 ```
+
+---
+
+## 7. Last-Page-Only Master Footer Block (e.g., Bank Details + Signature Space)
+
+When a block (such as bank account details and a signature area) must sit pinned at the bottom of the page like a footer **only on the last page** (Page 1 on a 1-page document, Page N on an N-page document):
+
+1. Place the `<subform>` inside `<pageArea>` below `<contentArea>` (adjust `<contentArea h="..."/>` so dynamic body rows never overlap it).
+2. Attach a `layout:ready` (`activity="ready" ref="$layout"`, `runAt="both"`) script — **NEVER** use `ref="$form"` (`form:ready` runs before pagination exists, so `xfa.layout.page()` fails on SAP ADS):
+
+```xml
+<subform name="FooterBankSignSubform" layout="position" x="6.35mm" y="236mm" w="196.85mm" h="57mm">
+  <bind match="none"/>
+  <event activity="ready" ref="$layout" name="event__layout_ready">
+    <script contentType="application/x-javascript" runAt="both">
+      if (xfa.layout.page(this) === xfa.layout.pageCount()) {
+        this.presence = "visible";
+      } else {
+        this.presence = "hidden";
+      }
+    </script>
+  </event>
+  <!-- Bank columns at y="0mm..28mm", company title at y="30mm", blank signature space y="37mm..55mm", signature <line> at y="55mm" -->
+</subform>
+```
+
+---
+
+## 8. Optional Recipe: Rounded Individual Column Bottoms (`<arc>` + `<line>`)
+
+> **Optional (Use Only When Explicitly Requested):** Standard tables should use normal straight `<border>` edges. Use this vector cap technique **only** when a target visual design specifically requires individual table columns to descend with straight vertical lines and curve separately at the bottom (`╰────╯╰────╯╰────────╯`).
+
+**Why standard `<border>` cannot do this:** In XFA / LiveCycle Designer, hiding the top `<edge>` (`presence="hidden"` / *Edit Individually*) disables `<corner join="round"/>` and forces `90°` square corners.
+
+**Dynamic Vector Cap Solution:**
+1. Hide the outer `<border>` on both the table wrapper and `<subform layout="table">`, and keep only left & right vertical `<edge/>`s visible on body/footer cells.
+2. Immediately below `<subform layout="table">` (with `<keep next="contentArea"/>` on the last table row so the cap never detaches across pages), add a `layout="position"` cap subform of height `2*r` (`5mm` for `r = 2.5mm`). For each column `[x_left, x_right]` of width `cw`:
+   - `r`-tall vertical `<line>` stubs at `x_left` and `x_right` (`y="0mm"`, `h="2.5mm"`),
+   - Bottom-left quarter circle (`x=x_left`, `y="0mm"`, `w="5mm"`, `h="5mm"`): `<arc circular="1" startAngle="180" sweepAngle="90"><edge thickness="0.175mm"/></arc>`,
+   - Bottom horizontal `<line>` (`x=x_left + 2.5mm`, `y="5mm"`, `w=cw - 5mm`, `h="0mm"`),
+   - Bottom-right quarter circle (`x=x_right - 5mm`, `y="0mm"`, `w="5mm"`, `h="5mm"`): `<arc circular="1" startAngle="270" sweepAngle="90"><edge thickness="0.175mm"/></arc>`.

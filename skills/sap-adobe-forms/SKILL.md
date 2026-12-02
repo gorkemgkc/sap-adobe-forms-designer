@@ -30,19 +30,24 @@ Answer in the user's language.
    - Repeating page headers (logo, report date/time/page counter, title, repeating document metadata) and footers belong in `<pageArea>` outside `<contentArea>`.
    - Multi-page dynamic content belongs in `<subform layout="tb">` inside `<contentArea>`, with `<overflow leader="HeaderRow"/>` on tables and `<keep intact="contentArea"/>` on item rows and summary blocks.
 5. **Single Repeatable `ItemRow`**: Never hardcode multiple static duplicate rows in `layout="table"`; define one repeatable `<subform name="ItemRow" layout="row">` (`max="-1"`) so developers bind `[*]` once in LiveCycle Designer.
-6. **ADS-Safe Fonts**: Restrict fonts to `Arial`, `Myriad Pro`, or `Courier New` so Turkish glyphs (`ğüşıöçĞÜŞİÖÇ`) never render as `#` on SAP ADS.
+6. **ADS-Safe & Single-Typeface Consistency**: Restrict fonts to `Arial`, `Myriad Pro`, or `Courier New` so Turkish glyphs (`ğüşıöçĞÜŞİÖÇ`) never render as `#` on SAP ADS, and **use ONE consistent typeface across the entire form** (e.g., `Arial` everywhere — never mix `Myriad Pro` on some labels and `Arial` on others; when editing legacy forms with mixed fonts, unify them to one typeface).
 7. **Strict XFA 3.3 Schema & LiveCycle Performance**:
    - Use `layout="position"` on positioned `<subform>` containers — **NEVER** `layout="positioned"` (`Positioned` is the LiveCycle UI label; `positioned` in XML triggers hundreds of Acrobat Preview errors and freezes LiveCycle Designer's live DOM validator during binding).
    - Never place `<script>` as a direct child of `<field>`; wrap runtime scripts inside `<event activity="ready" ref="$layout" name="event__layout_ready">` or `<calculate>`.
    - Always include a complete `<localeSet>` (`<calendarSymbols>` + `full`/`long`/`med`/`short` date & time patterns) and wrap embedded Base64 `<image>` payloads at 76 characters per line.
 8. **ABAP Cloud Clean Core**: Backend code MUST target **ABAP for Cloud Development** using C1-released `cl_fp_fdp_services` (`get_xsd_v2`, `read_to_xml_v2`) and `cl_fp_ads_util=>render_pdf` without Hungarian notation.
+9. **Bordered Header Grids (`Expand to fit Height` + `Allow Multiple Lines` + Inner Padding)**:
+   - Model bordered header/metadata boxes as `layout="table"` + `layout="row"` (never fixed-`y` `layout="position"` rows, which overlap vertically when text wraps).
+   - Use **`minH="..."`** (omit fixed `h="..."` and never set `minW="..."`) on bordered cells so LiveCycle Designer enables **Expand to fit (Height)** while keeping **Expand to fit (Width)** off (`columnWidths` / fixed `w` controls width).
+   - Set **`<textEdit multiLine="1"/>`** (*Allow Multiple Lines*) on text fields whose runtime values can exceed one line (company names, addresses, contact names, references, notes, descriptions).
+   - Always include horizontal inner padding (`leftInset >= 1.5mm` on bordered cells, and `<textEdit><margin leftInset="2mm"/></textEdit>` when `<caption>` is used) so values never touch cell borders or caption dividers.
 
 ---
 
 ## Reference Manuals (Load on Demand)
 
 - **XFA 3.3 envelope, Master Page math, tables, borders, and patterns**: [xfa-xdp-engineering.md](./references/xfa-xdp-engineering.md)
-- **FormCalc / JavaScript scripts (Page X/Y, conditional row hiding, Nakli Yekün, QR/ETTN)**: [xfa-scripts-and-blocks.md](./references/xfa-scripts-and-blocks.md)
+- **FormCalc / JavaScript scripts & optional visual blocks (Page X/Y, last-page-only footer, conditional row hiding, Nakli Yekün, QR/ETTN, optional `<arc>` rounded column caps)**: [xfa-scripts-and-blocks.md](./references/xfa-scripts-and-blocks.md)
 - **SAP S/4HANA Public Cloud RAP FDP (`.xsd`) & `CL_FP_ADS_UTIL` rendering**: [sap-cloud-ads-rap.md](./references/sap-cloud-ads-rap.md)
 
 ---
