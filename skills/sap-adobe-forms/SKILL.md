@@ -40,14 +40,15 @@ Answer in the user's language.
    - Model bordered header/metadata boxes as `layout="table"` + `layout="row"` (never fixed-`y` `layout="position"` rows, which overlap vertically when text wraps).
    - Use **`minH="..."`** (omit fixed `h="..."` and never set `minW="..."`) on bordered cells so LiveCycle Designer enables **Expand to fit (Height)** while keeping **Expand to fit (Width)** off (`columnWidths` / fixed `w` controls width).
    - Set **`<textEdit multiLine="1"/>`** (*Allow Multiple Lines*) on text fields whose runtime values can exceed one line (company names, addresses, contact names, references, notes, descriptions).
-   - Always include horizontal inner padding (`leftInset >= 1.5mm` on bordered cells, and `<textEdit><margin leftInset="2mm"/></textEdit>` when `<caption>` is used) so values never touch cell borders or caption dividers.
+   - Always include horizontal inner padding (`leftInset >= 1.5mm` on bordered cells, and `<textEdit><margin leftInset="2mm"/></textEdit>` when `<caption>` is used) so values never touch cell borders or caption dividers. Remember `<margin>` on a `<subform>` with `<border>` adds padding *inside* the border; wrap bordered strips in an unbordered `layout="tb"` `<subform>` when outer vertical spacing is needed.
+   - On item rows with multi-line descriptions, set `vAlign="top"` and a uniform `topInset` (e.g., `1.5mm`) across all columns so single-line item numbers, quantities, and prices align with the first line of the description.
 
 ---
 
 ## Reference Manuals (Load on Demand)
 
 - **XFA 3.3 envelope, Master Page math, tables, borders, and patterns**: [xfa-xdp-engineering.md](./references/xfa-xdp-engineering.md)
-- **FormCalc / JavaScript scripts & optional visual blocks (Page X/Y, last-page-only footer, conditional row hiding, Nakli Yekün, QR/ETTN, optional `<arc>` rounded column caps)**: [xfa-scripts-and-blocks.md](./references/xfa-scripts-and-blocks.md)
+- **FormCalc / JavaScript scripts & optional visual blocks (Page X/Y, last-page-only footer, ADS `form:ready` dynamic `FillerRow`, conditional row hiding, Nakli Yekün, QR/ETTN, 4-corner arch headers & `<arc>` rounded column caps)**: [xfa-scripts-and-blocks.md](./references/xfa-scripts-and-blocks.md)
 - **SAP S/4HANA Public Cloud RAP FDP (`.xsd`) & `CL_FP_ADS_UTIL` rendering**: [sap-cloud-ads-rap.md](./references/sap-cloud-ads-rap.md)
 
 ---
