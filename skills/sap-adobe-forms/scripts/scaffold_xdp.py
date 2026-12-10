@@ -391,8 +391,7 @@ def build_xdp(
             </field>
             <field name="Quantity" minH="7mm" access="readOnly">
               <ui><numericEdit/></ui>
-              <value><decimal/></value>
-              <format><picture>num{{z,zzz,zz9.###}}</picture></format>
+              <value><decimal fracDigits="-1"/></value>
               {bind_xml(mode, "$.Quantity")}
               <font typeface="Arial" size="8.5pt"/>
               <para hAlign="right" vAlign="middle"/>

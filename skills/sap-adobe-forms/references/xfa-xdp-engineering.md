@@ -48,6 +48,7 @@ Every file MUST be UTF-8 encoded XML wrapped in `<xdp:xdp>` with these exact pac
    - Wrap Base64 `<image>` strings at 76 characters per line so LiveCycle Designer's XML Source editor never stalls on multi-kilobyte single lines.
    - When embedding `<localeSet>`, always include `<calendarSymbols name="gregorian">` and all four `<datePattern>` / `<timePattern>` tiers (`full`, `long`, `med`, `short`).
    - **Remove Stale `<?renderCache.subset ...?>` When Editing Existing `.xdp` Files:** LiveCycle Designer caches glyph subsets of static labels inside `<?renderCache.subset ...?>` processing instructions. Always strip `<?renderCache.subset ...?>` lines after modifying static text or fonts in XML so LiveCycle and SAP ADS regenerate fresh font subsets without missing characters.
+   - **Re-Import Latest User-Saved `.xdp` Before Iterative Patches:** Whenever the user edits an `.xdp` in LiveCycle Designer between iterations (e.g., unbolding header text, nudging a Master Page logo slightly across the Design View boundary, or adding a field binding), always re-read their latest saved `.xdp` file first and apply surgical edits rather than overwriting from an earlier workspace snapshot.
 
 ---
 
@@ -129,13 +130,21 @@ Every file MUST be UTF-8 encoded XML wrapped in `<xdp:xdp>` with these exact pac
        <bind match="none"><picture>time{HH:MM:SS}</picture></bind>
      </field>
      ```
-   - **Decimal / Amount / Quantity (`DEC` / `CURR` / `QUAN`):**
+   - **Decimal / Amount (`DEC` / `CURR`) vs. Variable-Decimal Quantity (`QUAN`):**
      ```xml
+     <!-- Fixed 2-decimal currency amount -->
      <field name="TotalAmount" ... access="readOnly">
        <ui><numericEdit/></ui>
        <value><decimal/></value>
        <format><picture>num{z,zzz,zz9.99}</picture></format>
        <bind match="none"/>
+     </field>
+
+     <!-- Variable-decimal quantity (fracDigits="-1"): OMIT <format><picture>! NEVER use '#' in num{...} -->
+     <field name="Quantity" ... access="readOnly">
+       <ui><numericEdit/></ui>
+       <value><decimal fracDigits="-1"/></value>
+       <bind match="dataRef" ref="$.Quantity"/>
      </field>
      ```
    - **Integer / Page Counter (`INT4`):**

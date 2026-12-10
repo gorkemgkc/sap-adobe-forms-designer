@@ -11,7 +11,7 @@ Tested JavaScript / FormCalc scripts and XML snippets for SAP Adobe Forms (`.xdp
 | `DATS` / `Edm.Date` | Date/Time Field (Date) | `<ui><dateTimeEdit/></ui>` `<value><date/></value>` | `date{DD.MM.YYYY}` | `date{YYYY-MM-DD}` |
 | `TIMS` / `Edm.Time` | Date/Time Field (Time) | `<ui><dateTimeEdit/></ui>` `<value><time/></value>` | `time{HH:MM:SS}` | `time{HH:MM:SS}` |
 | `CURR` / `DEC(15,2)` | Decimal / Numeric Field | `<ui><numericEdit/></ui>` `<value><decimal/></value>` | `num{z,zzz,zz9.99}` | *(omit — raw ISO decimal)* |
-| `QUAN` (variable dec) | Decimal / Numeric Field | `<ui><numericEdit/></ui>` `<value><decimal/></value>` | `num{z,zzz,zz9.###}` | *(omit — raw ISO decimal)* |
+| `QUAN` (variable dec) | Decimal / Numeric Field | `<ui><numericEdit/></ui>` `<value><decimal fracDigits="-1"/></value>` | *(omit — NEVER use `#` such as `num{z,zzz,zz9.###}`, which causes `"Invalid pattern"` in LiveCycle Designer)* | *(omit — raw ISO decimal)* |
 | `INT4` / Page No | Numeric Field (Integer) | `<ui><numericEdit/></ui>` `<value><integer/></value>` | `num{zzz9}` | *(omit)* |
 | Leading-Zero Code (`CHAR10` / `KUNNR` / `MATNR`) | Text Field | `<ui><textEdit/></ui>` `<value><text/></value>` | *(optional JS strip)* | *(omit)* |
 
@@ -186,67 +186,168 @@ When a block (such as bank account details and a signature area) must sit pinned
 
 ---
 
-## 9. Optional Recipe: Server-Side SAP ADS Dynamic Table `FillerRow` (`form:ready`)
+## 9. Optional Recipe: Server-Side SAP ADS Single- & Multi-Page Dynamic Table Stretching (`RowPad`, Replacing `FillerRow`)
 
-When a document has only 1–2 short items and the design requires the table's vertical column borders (and bottom summary rows) to stretch down to just above the Master Page footer block without adding fake empty rows in ABAP:
+When a document has few items on a single page — or when a tall item / footer terms block gets pushed to the next page on a multi-page document — and the design requires the item table's vertical column borders to stretch cleanly down to the bottom boundary without any gap:
 
-- **CRITICAL SAP ADS RULE (`form:ready`, NEVER `layout:ready`):** Server-side SAP Forms Service by Adobe (ADS) renders in a single non-interactive layout pass; mutating `minH` or `h` inside `layout:ready` (`ref="$layout"`) does **not** trigger a re-layout on ADS (unlike desktop Acrobat). Always compute and assign `FillerRow` height in **`form:ready`** (`activity="ready" ref="$form" runAt="both"`), which runs **after** XML data binding is merged into `$form` and **before** ADS executes layout.
-- **Dual Expansion Guarantee (`minH` + Invisible Multi-Line `2mm` Line-Height Padding):** Set `cell.minH` on all filler cells **and** populate `FillerCell1` (a `readOnly` multi-line `<field>` with `lineHeight="2mm"`, `leftInset="1.5mm"`, `topInset="0mm"`, `bottomInset="0mm"`) with `Math.floor(fillerMm / 2.0)` space-only lines (`" \n ..."`). When items already fill the page budget (`fillerMm < 4.0`), set `this.presence = "hidden"` so `FillerRow` never forces an extra page.
+### Why `<subform layout="row" name="FillerRow">` Is an Anti-Pattern on SAP ADS
+1. **`~1 mm` Double Horizontal Line Bug:** Even when `FillerRow` cells are `0.5mm` tall or conditionally hidden, any visible `FillerRow` border or residual row height draws a second bottom line `~1 mm` below the last `ItemRow`'s bottom border across the entire table.
+2. **Broken on Multi-Page Tables:** A single `FillerRow` at the end of `Table1` only exists after the very last item; when Item 30 (or a `keep intact="contentArea"` Terms/Totals block) overflows from Page 1 to Page 2, Page 1 is left with a large empty gap below Item 20.
+
+### Battle-Tested Solution: Unbordered `<field name="RowPad">` Inside `ItemRow`'s `DescColSubform`
+Place `<field name="RowPad" minH="0.1mm" access="readOnly">` as the last child inside the repeating `ItemRow`'s `DescColSubform` (`layout="tb"`), with `3pt` white font (`<color value="255,255,255"/>`, luminance `1.0` = `0%` toner even on monochrome/B&W laser printers) and `<para lineHeight="2mm"/>`:
+
+- **CRITICAL SAP ADS EVENT RULE (`form:ready` on `RowPad`, NEVER `layout:ready`):** SAP ADS renders in a single non-interactive layout pass; mutating field heights or values inside `layout:ready` (`ref="$layout"`) does not re-paginate. Attach `<event activity="ready" ref="$form" name="event__form_ready">` (`runAt="both"`) directly on `<field name="RowPad">`.
+- **CRITICAL XFA `with (this)` VARIABLE SCOPE RULE (`_rp_` Prefix Mandatory!):** Adobe XFA executes `<script>` inside an implicit `with (this)` block. Declaring `var h = ...`, `var w = ...`, `var x = ...`, `var y = ...`, `var minH = ...`, `var name = ...`, `var index = ...`, or `var page = ...` **mutates `this.h` on the XFA `<field>`** with a unitless float and throws a runtime exception that silently aborts the script! Prefix **every** local variable with `_rp_` (e.g., `_rp_rowH`, `_rp_pageNo`, `_rp_idx`), use flat top-level ES3 statements (no nested `function` declarations under `strictScoping`, no `.push()`), and read header values via `xfa.resolveNode("$record.HeaderType.Field").value` (never hardcode `Form..Field`).
+- **Non-Whitespace Dot Padding (`".\n."`):** SAP ADS strips trailing whitespace-only lines (`" \n "`). Populate `RowPad.rawValue` with `".\n.\n..."` (`3pt` white `255,255,255` at `lineHeight="2mm"`), which forces exact `2mm * nLines` cell expansion while remaining 100% invisible on screen and print.
 
 ```xml
-<subform layout="row" name="FillerRow">
-  <assist role="TR"/>
-  <keep next="contentArea"/>
+<!-- Place as the last child inside ItemRow -> DescColSubform (layout="tb") -->
+<field name="RowPad" w="82.867mm" minH="0.1mm" access="readOnly">
+  <ui>
+    <textEdit multiLine="1">
+      <border presence="hidden"/>
+      <margin/>
+    </textEdit>
+  </ui>
   <bind match="none"/>
+  <font typeface="Arial" size="3pt">
+    <fill><color value="255,255,255"/></fill>
+  </font>
+  <margin topInset="0mm" bottomInset="0mm" leftInset="1.5mm" rightInset="1mm"/>
+  <para lineHeight="2mm" spaceAbove="0pt" spaceBelow="0pt"/>
+  <border presence="hidden"/>
   <event activity="ready" ref="$form" name="event__form_ready">
     <script contentType="application/x-javascript" runAt="both">
-      var table = this.parent;
-      var usedMm = 0;
-      for (var k = 0; k &lt; table.nodes.length; k++) {
-        var row = table.nodes.item(k);
-        if (row.className === "subform" &amp;&amp; row.name === "ItemRow") {
-          var descNode = row.resolveNode("Description");
-          var txt = (descNode !== null &amp;&amp; descNode.rawValue !== null) ? String(descNode.rawValue) : "";
-          var parts = txt === "" ? [""] : txt.split(/\r?\n/);
-          var lines = 0;
-          for (var p = 0; p &lt; parts.length; p++) {
-            lines += (parts[p].length &lt;= 43 ? 1 : Math.ceil(parts[p].length / 43));
+      var _rp_narrow = "il1.,;:-!|()[]/' ";
+      var _rp_wide = "MWQ@%";
+      var _rp_myRow = (this.parent !== null) ? this.parent.parent : null;
+      var _rp_table = (_rp_myRow !== null) ? _rp_myRow.parent : null;
+      if (_rp_myRow !== null &amp;&amp; _rp_table !== null) {
+        var _rp_myItemIdx = -1;
+        var _rp_poNd = xfa.resolveNode("$record.HeaderType.CustomerReference");
+        var _rp_poTxt = (_rp_poNd !== null &amp;&amp; _rp_poNd.value !== null) ? String(_rp_poNd.value) : "";
+        var _rp_headerMetaH = (_rp_poTxt.length &gt; 32) ? 52.3 : 48.5;
+        var _rp_realContentH = 198.0; // contentArea.h in mm
+        var _rp_safetyMargin = 7.5;   // 5..8mm cushion prevents accidental extra blank page
+        var _rp_p1TableHdrH = 10.0;
+        var _rp_nextTableHdrH = 10.0;
+        var _rp_footerBlockH = 24.5;  // Totals / Terms height following items in body flow
+        var _rp_realP1Cap = _rp_realContentH - _rp_headerMetaH - _rp_p1TableHdrH;
+        var _rp_realMidCap = _rp_realContentH - _rp_nextTableHdrH;
+
+        var _rp_itemHeights = [];
+        var _rp_rowPads = [];
+        var _rp_padNodes = [];
+        var _rp_itemCnt = 0;
+
+        for (var _rp_k = 0; _rp_k &lt; _rp_table.nodes.length; _rp_k++) {
+          var _rp_r = _rp_table.nodes.item(_rp_k);
+          if (_rp_r.className === "subform" &amp;&amp; _rp_r.name === "Row1" &amp;&amp; _rp_r.resolveNode("DescColSubform") !== null) {
+            var _rp_dNode = _rp_r.resolveNode("DescColSubform.DescriptionField");
+            var _rp_dTxt = (_rp_dNode !== null &amp;&amp; _rp_dNode.rawValue !== null) ? String(_rp_dNode.rawValue) : "";
+            var _rp_dLines = 1;
+            if (_rp_dTxt !== "") {
+              var _rp_parts = _rp_dTxt.split(/\r?\n/);
+              var _rp_tot = 0;
+              for (var _rp_p = 0; _rp_p &lt; _rp_parts.length; _rp_p++) {
+                var _rp_ln = _rp_parts[_rp_p];
+                if (_rp_ln.length === 0) {
+                  _rp_tot += 1;
+                } else {
+                  var _rp_u = 0;
+                  for (var _rp_c = 0; _rp_c &lt; _rp_ln.length; _rp_c++) {
+                    var _rp_ch = _rp_ln.charAt(_rp_c);
+                    if (_rp_narrow.indexOf(_rp_ch) &gt;= 0) { _rp_u += 0.58; }
+                    else if (_rp_wide.indexOf(_rp_ch) &gt;= 0) { _rp_u += 1.35; }
+                    else if (_rp_ch &gt;= "A" &amp;&amp; _rp_ch &lt;= "Z") { _rp_u += 1.08; }
+                    else { _rp_u += 0.96; }
+                  }
+                  _rp_tot += (_rp_u &lt;= 44.5 ? 1 : Math.ceil(_rp_u / 44.5));
+                }
+              }
+              if (_rp_tot &gt; 1) { _rp_dLines = _rp_tot; }
+            }
+            if (_rp_r === _rp_myRow) { _rp_myItemIdx = _rp_itemCnt; }
+            _rp_itemHeights[_rp_itemCnt] = Math.max(10.0, _rp_dLines * 4.015 + 2.0);
+            _rp_rowPads[_rp_itemCnt] = 0;
+            _rp_padNodes[_rp_itemCnt] = _rp_r.resolveNode("DescColSubform.RowPad");
+            _rp_itemCnt += 1;
           }
-          usedMm += Math.max(10.0, lines * 4.3 + 2.5);
         }
-      }
-      var budgetMm = 100.0; // Set to: contentArea.h - bodyHeader.h - tableHeaderAndTotals.h - safetyMargin
-      var fillerMm = budgetMm - usedMm;
-      if (fillerMm &gt;= 4.0) {
-        var hStr = fillerMm.toFixed(2) + "mm";
-        for (var i = 1; i &lt;= 5; i++) {
-          var c = this.resolveNode("FillerCell" + i);
-          if (c !== null) { c.minH = hStr; }
+
+        var _rp_pageNo = 1;
+        var _rp_curUsed = 0;
+        var _rp_curRealCap = _rp_realP1Cap;
+        var _rp_lastRowIdx = -1;
+        for (var _rp_idx = 0; _rp_idx &lt; _rp_itemCnt; _rp_idx++) {
+          var _rp_rowH = _rp_itemHeights[_rp_idx]; // NEVER name this 'var h'!
+          if (_rp_curUsed &gt; 0 &amp;&amp; _rp_curUsed + _rp_rowH &gt; _rp_curRealCap) {
+            var _rp_gapMm = (_rp_curRealCap - _rp_safetyMargin) - _rp_curUsed;
+            if (_rp_lastRowIdx &gt;= 0 &amp;&amp; _rp_gapMm &gt;= 3.0) {
+              _rp_rowPads[_rp_lastRowIdx] = _rp_gapMm;
+            }
+            _rp_pageNo += 1;
+            _rp_curRealCap = _rp_realMidCap;
+            _rp_curUsed = _rp_rowH;
+            _rp_lastRowIdx = _rp_idx;
+          } else {
+            _rp_curUsed += _rp_rowH;
+            _rp_lastRowIdx = _rp_idx;
+          }
+          if (_rp_curUsed &gt; _rp_curRealCap) {
+            var _rp_over = _rp_curUsed - _rp_curRealCap;
+            _rp_pageNo += Math.ceil(_rp_over / _rp_realMidCap);
+            _rp_curRealCap = _rp_realMidCap;
+            _rp_curUsed = _rp_over % _rp_realMidCap;
+            if (_rp_curUsed === 0) { _rp_curUsed = _rp_realMidCap; }
+          }
         }
-        var c1 = this.resolveNode("FillerCell1");
-        if (c1 !== null) {
-          var nLines = Math.max(1, Math.floor(fillerMm / 2.0));
-          var pad = " ";
-          for (var ln = 1; ln &lt; nLines; ln++) { pad += "\n "; }
-          c1.rawValue = pad;
+
+        var _rp_lastRealCap = (_rp_pageNo === 1 ? _rp_realP1Cap : _rp_realMidCap);
+        var _rp_lastSafeCap = _rp_lastRealCap - _rp_safetyMargin;
+        var _rp_finalPadMm = 0;
+        if (_rp_curUsed + _rp_footerBlockH &lt;= _rp_lastSafeCap) {
+          _rp_finalPadMm = _rp_lastSafeCap - (_rp_curUsed + _rp_footerBlockH);
+        } else if (_rp_curUsed + _rp_footerBlockH &gt; _rp_lastRealCap - 1.5 &amp;&amp; _rp_curUsed &lt;= _rp_lastSafeCap) {
+          _rp_finalPadMm = _rp_lastSafeCap - _rp_curUsed;
+        }
+        if (_rp_lastRowIdx &gt;= 0 &amp;&amp; _rp_finalPadMm &gt;= 3.0) {
+          _rp_rowPads[_rp_lastRowIdx] = _rp_finalPadMm;
+        }
+
+        // Dual applicator: Row1[0] populates/hides all rows, AND each row sets itself
+        if (_rp_myItemIdx === 0) {
+          for (var _rp_m = 0; _rp_m &lt; _rp_itemCnt; _rp_m++) {
+            var _rp_pf = _rp_padNodes[_rp_m];
+            var _rp_pm = _rp_rowPads[_rp_m];
+            if (_rp_pf !== null) {
+              if (_rp_pm &gt;= 3.0) {
+                _rp_pf.presence = "visible";
+                var _rp_nl = Math.max(1, Math.floor(_rp_pm / 2.0));
+                var _rp_sp = ".";
+                for (var _rp_z = 1; _rp_z &lt; _rp_nl; _rp_z++) { _rp_sp += "\n."; }
+                _rp_pf.rawValue = _rp_sp;
+              } else {
+                _rp_pf.presence = "hidden";
+              }
+            }
+          }
+        }
+        var _rp_selfMm = (_rp_myItemIdx &gt;= 0 &amp;&amp; _rp_myItemIdx &lt; _rp_itemCnt) ? _rp_rowPads[_rp_myItemIdx] : 0;
+        if (_rp_selfMm &gt;= 3.0) {
+          this.presence = "visible";
+          var _rp_snl = Math.max(1, Math.floor(_rp_selfMm / 2.0));
+          var _rp_ssp = ".";
+          for (var _rp_sz = 1; _rp_sz &lt; _rp_snl; _rp_sz++) { _rp_ssp += "\n."; }
+          this.rawValue = _rp_ssp;
+        } else {
+          this.presence = "hidden";
         }
       } else {
         this.presence = "hidden";
       }
     </script>
   </event>
-  <field name="FillerCell1" minH="0.5mm" access="readOnly">
-    <ui><textEdit multiLine="1"><border presence="hidden"/><margin/></textEdit></ui>
-    <value><text/></value>
-    <font typeface="Arial" size="3pt"/>
-    <margin topInset="0mm" bottomInset="0mm" leftInset="1.5mm" rightInset="1mm"/>
-    <para lineHeight="2mm" spaceAbove="0pt" spaceBelow="0pt"/>
-    <border>
-      <edge presence="hidden"/><edge thickness="0.175mm"/>
-      <edge presence="hidden"/><edge thickness="0.175mm"/>
-    </border>
-    <bind match="none"/>
-  </field>
-  <!-- Repeat <draw name="FillerCell2..N" minH="0.5mm"> with matching left/right 0.175mm edges -->
-</subform>
+</field>
 ```

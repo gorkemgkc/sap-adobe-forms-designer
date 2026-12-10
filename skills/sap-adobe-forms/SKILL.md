@@ -24,7 +24,8 @@ Answer in the user's language.
 3. **Proper XFA UI Types & Patterns**:
    - Date fields (`DATS` / ISO XML): `<ui><dateTimeEdit/></ui>`, `<value><date/></value>`, `<format><picture>date{DD.MM.YYYY}</picture></format>`, and `<bind ...><picture>date{YYYY-MM-DD}</picture></bind>`.
    - Time fields (`TIMS`): `<ui><dateTimeEdit/></ui>`, `<value><time/></value>`, `<format><picture>time{HH:MM:SS}</picture></format>`, and `<bind ...><picture>time{HH:MM:SS}</picture></bind>`.
-   - Amounts / Quantities: `<ui><numericEdit/></ui>`, `<value><decimal/></value>`, `<format><picture>num{z,zzz,zz9.99}</picture></format>` (or `num{z,zzz,zz9.###}`).
+   - Amounts (`CURR` / fixed 2-dec): `<ui><numericEdit/></ui>`, `<value><decimal/></value>`, `<format><picture>num{z,zzz,zz9.99}</picture></format>`.
+   - Quantities (`QUAN` / variable decimals): `<ui><numericEdit/></ui>`, `<value><decimal fracDigits="-1"/></value>`, and **omit `<format><picture>`** (NEVER write `num{z,zzz,zz9.###}` — `#` is invalid in XFA numeric pictures and triggers `"Invalid pattern"` in LiveCycle Designer).
    - Page Numbers / Integers: `<ui><numericEdit/></ui>`, `<value><integer/></value>`, `<format><picture>num{zzz9}</picture></format>`.
 4. **Master vs. Multi-Page Body Separation**:
    - Repeating page headers (logo, report date/time/page counter, title, repeating document metadata) and footers belong in `<pageArea>` outside `<contentArea>`.
@@ -42,13 +43,18 @@ Answer in the user's language.
    - Set **`<textEdit multiLine="1"/>`** (*Allow Multiple Lines*) on text fields whose runtime values can exceed one line (company names, addresses, contact names, references, notes, descriptions).
    - Always include horizontal inner padding (`leftInset >= 1.5mm` on bordered cells, and `<textEdit><margin leftInset="2mm"/></textEdit>` when `<caption>` is used) so values never touch cell borders or caption dividers. Remember `<margin>` on a `<subform>` with `<border>` adds padding *inside* the border; wrap bordered strips in an unbordered `layout="tb"` `<subform>` when outer vertical spacing is needed.
    - On item rows with multi-line descriptions, set `vAlign="top"` and a uniform `topInset` (e.g., `1.5mm`) across all columns so single-line item numbers, quantities, and prices align with the first line of the description.
+10. **SAP ADS XFA JavaScript Scope (`with (this)`), `$record` Lookups & `RowPad` Table Stretching**:
+    - **Collision-Proof Variable Names:** Adobe XFA executes `<script contentType="application/x-javascript">` inside an implicit `with (this)` scope. NEVER declare bare variables matching XFA node properties (`var h`, `var w`, `var x`, `var y`, `var minH`, `var minW`, `var maxH`, `var maxW`, `var name`, `var index`, `var presence`, `var layout`, `var access`, `var rawValue`, `var page`) — `var h = 41.4` mutates `this.h` with a unitless float and throws a silent runtime exception on SAP ADS! Always prefix local JS variables (e.g., `_rp_rowH`, `_rp_pageNo`, `_rp_idx`).
+    - **Flat Top-Level ES3 & `$record` Data Access:** Under `<?acrobat JavaScript strictScoping?>`, never access `xfa`, `$record`, `$form`, `$layout`, or `this` inside nested `function foo() {}` declarations, and never hardcode root form names like `xfa.resolveNode("Form..Field")`. Always read bound header/document fields via `xfa.resolveNode("$record.HeaderNode.Field").value`.
+    - **In-Cell `RowPad` Instead of `FillerRow`:** Never use a separate `<subform layout="row" name="FillerRow">` to stretch short tables (it draws a `~1mm` double horizontal line below the last item and cannot stretch Page 1..N-1 before page breaks). Instead, append an unbordered `<field name="RowPad">` (`3pt` white `255,255,255` font, `lineHeight="2mm"`, `".\n."` lines) inside the item row's `DescColSubform` (`layout="tb"`).
+    - **Preserve User LiveCycle Edits:** When iterating on an `.xdp` that the user has opened or tweaked in LiveCycle Designer, always re-read their latest saved `.xdp` as the baseline before patching so manual font weights, Master Page overhanging logos, and bindings are never overwritten.
 
 ---
 
 ## Reference Manuals (Load on Demand)
 
 - **XFA 3.3 envelope, Master Page math, tables, borders, and patterns**: [xfa-xdp-engineering.md](./references/xfa-xdp-engineering.md)
-- **FormCalc / JavaScript scripts & optional visual blocks (Page X/Y, last-page-only footer, ADS `form:ready` dynamic `FillerRow`, conditional row hiding, Nakli Yekün, QR/ETTN, 4-corner arch headers & `<arc>` rounded column caps)**: [xfa-scripts-and-blocks.md](./references/xfa-scripts-and-blocks.md)
+- **FormCalc / JavaScript scripts & optional visual blocks (Page X/Y, last-page-only Master footer, ADS `form:ready` single- & multi-page `RowPad` table stretching, XFA `with (this)` scope rules, conditional row hiding, Nakli Yekün, QR/ETTN, 4-corner arch headers & `<arc>` rounded column caps)**: [xfa-scripts-and-blocks.md](./references/xfa-scripts-and-blocks.md)
 - **SAP S/4HANA Public Cloud RAP FDP (`.xsd`) & `CL_FP_ADS_UTIL` rendering**: [sap-cloud-ads-rap.md](./references/sap-cloud-ads-rap.md)
 
 ---

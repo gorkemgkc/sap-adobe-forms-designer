@@ -81,3 +81,14 @@ ENDTRY.
    - Call `cl_fp_fdp_services=>get_instance( ... )->read_to_xml_v2( ... )`.
    - Retrieve the `.xdp` template binary and invoke `cl_fp_ads_util=>render_pdf( iv_locale = 'tr_TR' ... )`.
    - Return `pdf_binary` (`application/pdf`) via stream property or print queue (`render_4_pq`).
+
+---
+
+## 5. SAP S/4HANA Cloud Output Management Live Testing & Spool Cache Pitfalls
+
+1. **Avoid Cached PDFs on `Completed` and `Duplicate`d Output Items:**
+   - In SAP S/4HANA Cloud Output Management (`APOC_OR_GET_ITEM_PDF_DATA` / Fiori *Output Items*), **`Completed`** rows return the archived PDF binary rendered at determination/dispatch time — **not** the newly uploaded `.xdp` template in *Maintain Form Templates*.
+   - On some business objects (such as Outbound Delivery `VL02N` / `VL03N`), clicking **`Duplicate`** on a `Completed` output item copies its cached PDF attachment as well!
+   - **Reliable Fresh Render Verification:** Always preview from an unrendered **`In Preparation`** row or enter Change mode, click **`Add` (`+`)** to create a brand-new `In Preparation` output row, download its preview PDF, verify `/CreationDate` inside the PDF metadata matches the current timestamp, and exit/cancel without saving so no test lock or extra output row is persisted.
+2. **Prevent Long-Text Truncation in Custom Entities & Virtual Elements:**
+   - When feeding long item descriptions, notes, or header texts into an FDP service via a RAP Custom Entity (`@ObjectModel.query.implementedBy`) or SADL Virtual Element (`if_sadl_exit_calc_element_read`), avoid narrow `abap.char(250)` / `abap.char(500)` casts that silently truncate multi-bullet descriptions before ADS ever receives the XML; size long-text elements generously (e.g., `abap.char(1333)` or `string` where supported by the FDP schema).

@@ -42,6 +42,16 @@ VALID_ACCESS = {"open", "readOnly", "protected", "nonInteractive"}
 VALID_STROKE = {"solid", "dashed", "dotted", "dashDot", "dashDotDot", "lowered", "raised", "etched", "embossed"}
 VALID_KEEP_INTACT = {"none", "contentArea", "pageArea"}
 
+# XFA SOM properties exposed on `this` inside Adobe XFA's implicit `with (this)` JavaScript scope.
+# Declaring `var h = 41.4` mutates `this.h` with a unitless float and throws a runtime exception on SAP ADS!
+XFA_JS_RESERVED_PROPS = {
+    "h", "w", "x", "y", "minH", "minW", "maxH", "maxW",
+    "name", "index", "presence", "layout", "access", "relevant",
+    "rawValue", "formattedValue", "parent", "nodes", "all",
+    "className", "oneOfChild", "dataNode", "record", "colSpan",
+}
+JS_VAR_DECL_RE = re.compile(r"\bvar\s+([A-Za-z_$][A-Za-z0-9_$]*)")
+
 
 def local_name(tag: str) -> str:
     return tag.split("}", 1)[-1] if "}" in tag else tag
@@ -257,6 +267,38 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
                     name,
                 )
 
+        if tag == "script":
+            scr_body = node.text or ""
+            is_js = "javascript" in node.attrib.get("contentType", "").lower()
+            if is_js and scr_body:
+                collided = sorted({m.group(1) for m in JS_VAR_DECL_RE.finditer(scr_body) if m.group(1) in XFA_JS_RESERVED_PROPS})
+                if collided:
+                    add(
+                        "error",
+                        "XFA_JS_SCOPE_COLLISION",
+                        f"JavaScript declares variable(s) {collided} colliding with XFA 'with (this)' node properties (e.g., 'var h' mutates 'this.h' and crashes on SAP ADS); prefix local variables (e.g., '_rp_rowH').",
+                        name,
+                    )
+                root_sf_name = root_subform.attrib.get("name", "")
+                if root_sf_name and root_sf_name != "Form" and re.search(r"""resolveNode\(\s*["']Form\.\.""", scr_body):
+                    add(
+                        "warning",
+                        "HARDCODED_FORM_SOM_PATH",
+                        f"Script resolves 'Form..' but root subform is '{root_sf_name}'; use '$record.HeaderNode.Field' instead.",
+                        name,
+                    )
+            if "strictScoping" in text and scr_body:
+                for fn_m in re.finditer(r"\bfunction\s+\w+\s*\([^)]*\)\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}", scr_body):
+                    fn_inner = fn_m.group(1)
+                    if re.search(r"\b(?:xfa|\$record|\$form|\$layout|this)\b", fn_inner):
+                        add(
+                            "error",
+                            "STRICT_SCOPING_FUNCTION_XFA_REF",
+                            "Nested JS 'function' references XFA SOM scope (xfa/$record/$form/$layout/this) under <?acrobat JavaScript strictScoping?>, throwing ReferenceError on SAP ADS; use flat top-level ES3 statements.",
+                            name,
+                        )
+                        break
+
         if tag == "image":
             img_txt = node.text or ""
             if len(img_txt) > 4096 and "\n" not in img_txt.strip():
@@ -363,11 +405,20 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
                         name,
                     )
 
-            if ui_type == "numericEdit" and "num{" not in pic_txt:
+            dec_el = child_by_name(val_el, "decimal") if val_el is not None else None
+            has_auto_frac = dec_el is not None and dec_el.attrib.get("fracDigits") == "-1"
+            if "num{" in pic_txt and "#" in pic_txt:
+                add(
+                    "error",
+                    "INVALID_NUMERIC_PICTURE",
+                    f"Numeric field '{name}' uses invalid '#' in XFA picture '{pic_txt}'; omit <format><picture> on fracDigits='-1' quantities or use 'z'/'9' symbols.",
+                    name,
+                )
+            elif ui_type == "numericEdit" and "num{" not in pic_txt and not has_auto_frac:
                 add(
                     "warning",
                     "NUMERIC_MISSING_PICTURE",
-                    f"Numeric field '{name}' has <numericEdit/> without <format><picture>num{{...}}</picture></format>.",
+                    f"Numeric field '{name}' has <numericEdit/> without <format><picture>num{{...}}</picture></format> (or <decimal fracDigits='-1'/>).",
                     name,
                 )
 
@@ -403,6 +454,13 @@ def validate_xdp(xdp_path: pathlib.Path, allow_defaults: bool = False) -> list[d
 
         if tag == "subform":
             raw_layout = node.attrib.get("layout")
+            if raw_layout == "row" and name.lower() == "fillerrow":
+                add(
+                    "warning",
+                    "FILLER_ROW_DOUBLE_BORDER_RISK",
+                    "Separate <subform layout='row' name='FillerRow'> causes a ~1mm double horizontal line below the last item and cannot stretch Page 1..N-1 before page breaks; prefer an unbordered <field name='RowPad'> inside the item description cell.",
+                    name,
+                )
             if raw_layout is not None and raw_layout not in VALID_SUBFORM_LAYOUTS:
                 hint = " Did you mean layout='position'?" if raw_layout == "positioned" else ""
                 add(
